@@ -1311,3 +1311,10 @@ says the sync is still working.
 
 Trade Finder and Trade Database only calculate while they are open. Trade Database works
 in short steps and shows its progress, so the page stays usable.
+
+### Data notes
+
+Scoring and projection sources sit in a closed "About the numbers" line below every tool,
+and the nflverse credit sits under the backfield cards. A line above the tools appears
+only when league scoring is incomplete. Trade, grade and compare results mention the
+projection feed only when it is not live or not verified.
