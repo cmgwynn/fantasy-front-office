@@ -70,6 +70,8 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-bracket") ensurePlayoffForecast();
   if (tabId === "tab-intel") window.FFOGameday?.activate();
   if (tabId === "tab-standings") renderStandingsTab();
+  if (tabId === "tab-trade" && changed && isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
+  if (tabId === "tab-waiver") { window.FFOPickups?.render(); window.FFOWaiverDay?.render(); }
   renderDecisionDataStatus();
   renderContextBar();
   rememberWorkspaceSelection();
@@ -2754,7 +2756,7 @@ function updateProviderControls() {
 }
 
 function normalizeEspnRosterPositions(slotCounts = {}) {
-  const positionBySlot = { 0:"QB", 2:"RB", 3:"FLEX", 4:"WR", 5:"WR/TE", 6:"TE", 7:"FLEX", 16:"DEF", 17:"K", 20:"BN", 21:"IR", 23:"SUPER_FLEX" };
+  const positionBySlot = { 0:"QB", 2:"RB", 3:"WR/RB", 4:"WR", 5:"WR/TE", 6:"TE", 7:"SUPER_FLEX", 16:"DEF", 17:"K", 20:"BN", 21:"IR", 23:"FLEX" };
   return Object.entries(slotCounts).flatMap(([slot, count]) => Array.from({ length: Math.max(0, Number(count) || 0) }, () => positionBySlot[slot] || "BN"));
 }
 
@@ -3891,6 +3893,11 @@ function classifyManagerArchetype(mgr) {
   return { code: "BUBBLE", label: "PLAYOFF BUBBLE", roleTag: "URGENT WIN-NOW", badgeCls: "badge-yellow" };
 }
 
+// Modeling trades for every roster can take many seconds, so it only runs while that view is open.
+function isTradeDatabaseOpen() {
+  return Boolean(document.getElementById("tab-trade")?.classList.contains("active")) && document.getElementById("tmode-1")?.style.display !== "none";
+}
+
 async function buildTradeDatabase() {
   const request = ++tradeHistoryRequest;
   const league = state.activeLeague;
@@ -3899,7 +3906,7 @@ async function buildTradeDatabase() {
   tradeHistoryStatus = { key, loading: league?.provider === "sleeper", errors: [],
     coverage: league?.provider === "sleeper" ? `Two-team completed player exchanges from the last 8 weeks through Week ${state.week}. Picks and multi-team trades are excluded; player legs of mixed trades are labeled.`
       : "Completed trade history is not available from this provider/import. Generated roster ideas are still available." };
-  renderTradeDatabase();
+  if (isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   if (state.activeLeague?.provider !== "espn") state.managerTendencies = [];
   const fmtTag = state.activeLeague
     ? `${state.activeLeague.leagueType === 2 ? "Dynasty" : (state.activeLeague.leagueType === 1 ? "Keeper" : "Redraft")} • ${state.activeLeague.totalTeams}T`
@@ -3982,7 +3989,7 @@ async function buildTradeDatabase() {
   }
   if (request !== tradeHistoryRequest || state.activeLeague !== league) return;
   tradeHistoryStatus.loading = false;
-  renderTradeDatabase();
+  if (isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   renderTradeFinder();
 }
 
@@ -5009,6 +5016,7 @@ function renderWaiversTab() {
   state.waiverTargets = getWaiverCandidates(selectedManager, pf, waiverReviewPlayerId);
   state.waiverRankedTargets = mode ? getWaiverCandidates(selectedManager, pf, waiverReviewPlayerId, mode) : state.waiverTargets;
   renderWaiverNeeds(selectedManager, rosterNeeds.needs);
+  window.FFOPickups?.render();
   window.FFOWaiverDay?.render();
 
   const tbl = document.getElementById("waiverTbl");
@@ -9969,7 +9977,7 @@ function renderAllViews(teamIdx) {
   renderRosterTab(teamIdx); renderPowerTab();
   renderTradeBuilderSide(true); renderTradeBuilderSide(false);
   updateTradeEvaluation(); renderTradeTargets(); renderTradeFinder();
-  if (document.getElementById("tmode-1").style.display !== "none") renderTradeDatabase();
+  if (isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   renderOptimizerTab(teamIdx); renderWaiversTab();
   renderMatchupSim(); drawSingleAnalyticsChart();
   renderPlayerComparison();

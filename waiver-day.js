@@ -68,13 +68,14 @@
     const root = document.getElementById("waiverDayAll");
     if (!root || typeof state === "undefined") return;
     const gd = window.FFOGameday;
+    // The pickup planner above requests the data; both redraw when it arrives.
     if (gd && !gd.data) {
-      if (gd.readStore?.().sources.length) gd.ensureData?.().catch(() => {});
       root.hidden = true;
       return;
     }
     const leagues = trackedLeagues();
-    if (leagues.length < 2) { root.hidden = true; root.innerHTML = ""; return; }
+    // The pickup planner covers Sleeper leagues with full lineups and each league's own scoring.
+    if (leagues.length < 2 || leagues.every(entry => entry.pickup)) { root.hidden = true; root.innerHTML = ""; return; }
     if (Number(gd.data.week) !== Number(state.week) || String(gd.data.season) !== String(state.activeLeague?.season || state.season)) {
       root.hidden = false;
       root.innerHTML = '<h3>Waiver day · all your leagues</h3><p class="comparison-note">Select the current Gameday season and week to compare potential upgrades. Historical projections cannot be matched to current saved rosters.</p>';

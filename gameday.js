@@ -226,6 +226,12 @@
     };
   }
 
+  function pickupTeam(roster, matchups) {
+    const row = (matchups || []).find(item => item.roster_id === roster.roster_id);
+    const ids = list => (list || []).map(String);
+    return { players: [...new Set(ids(roster.players))], starters: ids(row?.starters || roster.starters), reserve: ids(roster.reserve), taxi: ids(roster.taxi) };
+  }
+
   async function loadSleeperSource(source, ctx) {
     const leagues = await cached(`sl-leagues:${source.userId}:${ctx.season}`, STALE_MS, () => fetchJson(`https://api.sleeper.app/v1/user/${encodeURIComponent(source.userId)}/leagues/nfl/${ctx.season}`));
     const active = (leagues || []).filter(league => ["in_season", "post_season"].includes(league.status));
@@ -262,6 +268,11 @@
           return { id: roster.roster_id, wins: Number(st.wins) || 0, losses: Number(st.losses) || 0, ties: Number(st.ties) || 0, pf: (Number(st.fpts) || 0) + (Number(st.fpts_decimal) || 0) / 100 };
         }), mine.roster_id, league.settings?.playoff_teams);
         return { ...base, leagueId: String(league.league_id), me, opp: oppRoster ? side(oppRoster) : null, standing, playoffStart: Number(league.settings?.playoff_week_start) || null,
+          pickup: {
+            slots, rules, leagueType: Number(league.settings?.type) || 0, points: Object.assign({}, ...(matchups || []).map(row => row.players_points || {})),
+            rosterLimit: (league.roster_positions || []).filter(slot => !["IR", "TAXI"].includes(slot)).length || Infinity,
+            me: pickupTeam(mine, matchups), opp: oppRoster ? pickupTeam(oppRoster, matchups) : null
+          },
           rostered: [...new Set((rosters || []).flatMap(roster => [...(roster.players || []), ...(roster.reserve || []), ...(roster.taxi || [])]).map(String))],
           waiver: Number(league.settings?.waiver_type) === 2
             ? { faab: true, budget: Number(league.settings?.waiver_budget) || 0, spent: Number(mine.settings?.waiver_budget_used) || 0, priority: Number(mine.settings?.waiver_position) || null }
@@ -445,7 +456,7 @@
       return run.catch(error => [{ key: sourceKey(source), provider: source.type, name: source.username || source.name || "League", sourceKey: sourceKey(source), error: error.message }]);
     }));
     const leagues = groups.flat().map(league => finalizeLeague(league, scoreboard));
-    return { season, week, offseason, scoreboard, leagues, checkedAt: Date.now() };
+    return { season, week, offseason, scoreboard, leagues, projections, checkedAt: Date.now() };
   }
 
   function photo(player, size = 32) {
@@ -692,7 +703,7 @@
   function writeViewCache() {
     if (!persist || !gd.data) return;
     const height = document.getElementById("gamedayRoot")?.offsetHeight || 0;
-    try { localStorage.setItem(VIEW_CACHE_KEY, JSON.stringify({ data: gd.data, height })); } catch {}
+    try { localStorage.setItem(VIEW_CACHE_KEY, JSON.stringify({ data: { ...gd.data, projections: null }, height })); } catch {}
   }
 
   function restoreViewCache() {
