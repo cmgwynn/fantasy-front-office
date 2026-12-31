@@ -54,7 +54,7 @@ test("HTML references existing local assets in the expected script order", () =>
   ].map(match => match[1]).filter(asset => !/^(?:[a-z]+:)?\/\//i.test(asset));
 
   assert.ok(assets.length > 0, "Expected local CSS or JavaScript assets.");
-  assert.ok(assets.filter(asset => /\.(?:css|js)\?/.test(asset)).every(asset => asset.endsWith("?v=20261231-weekly-recap-1")), "CSS and JavaScript assets must use the current release version.");
+  assert.ok(assets.filter(asset => /\.(?:css|js)\?/.test(asset)).every(asset => asset.endsWith("?v=20261231-fewer-tools-1")), "CSS and JavaScript assets must use the current release version.");
   for (const asset of assets) {
     assert.ok(fs.existsSync(path.join(root, asset.split("?")[0])), `Missing local asset: ${asset}`);
   }
@@ -113,7 +113,7 @@ test("public information pages and footer expose working local links without loa
     assert.match(html, /Chavous Gwynn/);
     assert.match(html, /United States adults aged 18/);
     assert.doesNotMatch(html, /<script\b/, "Information pages must work without app initialization or provider requests.");
-    assert.match(html, /styles\.css\?v=20261231-weekly-recap-1/);
+    assert.match(html, /styles\.css\?v=20261231-fewer-tools-1/);
   }
   const sandbox = { window: {} };
   vm.runInNewContext(read("monetization-config.js"), sandbox);
@@ -131,7 +131,7 @@ test("side panel extension is downloadable and limited to opening provider pages
     const target = local === "" ? "index.html" : path.extname(local) ? local : `${local}.html`;
     assert.ok(fs.existsSync(path.join(root, target)), `side-panel.html has a missing local link: ${href}`);
   }
-  assert.match(html, /styles\.css\?v=20261231-weekly-recap-1/);
+  assert.match(html, /styles\.css\?v=20261231-fewer-tools-1/);
   assert.match(read("index.html"), /<a id="companionToggle"[^>]*href="\/side-panel"/);
   assert.doesNotMatch(read("app.js"), /window\.open\([^)]*"popup"/, "Provider pages must not open in pop-up windows.");
   const manifest = JSON.parse(read("extension/manifest.json"));
@@ -171,14 +171,20 @@ test("static interface IDs, labels, and tab navigation targets are consistent", 
   const desktopTargets = [...html.matchAll(/\bdata-tab="([^"]+)"/g)].map(match => match[1]);
   const mobileTargets = [...html.matchAll(/<option\b[^>]*\bvalue="(tab-[^"]+)"/g)].map(match => match[1]);
   assert.deepEqual([...desktopTargets].sort(), [...tabIds].sort(), "Every page must have exactly one desktop navigation entry.");
-  assert.deepEqual([...mobileTargets].sort(), [...tabIds].sort(), "Mobile and desktop navigation must expose identical pages.");
+  // Views that share a menu entry keep a hidden desktop button, and must be reachable from the switch in app.js.
+  const sharedViews = [...html.matchAll(/<button class="nav-btn" hidden data-tab="([^"]+)"/g)].map(match => match[1]);
+  const families = read("app.js").match(/const TOOL_FAMILIES = \[[\s\S]*?\n\];/)[0];
+  const familyTools = [...families.matchAll(/tools: \[(.*)\] \}/g)].map(match => [...match[1].matchAll(/"(tab-[^"]+)"/g)].map(tool => tool[1]));
+  assert.deepEqual(familyTools.flatMap(tools => tools.slice(1)).sort(), [...sharedViews].sort(), "Every hidden view must be on a page switch, and nothing else may be hidden.");
+  assert.ok(familyTools.every(([entry]) => mobileTargets.includes(entry)), "Each shared entry must be in the menu.");
+  assert.deepEqual([...mobileTargets, ...sharedViews].sort(), [...tabIds].sort(), "Mobile and desktop navigation must expose identical pages.");
   assert.equal((html.match(/name="sidebar-section"/g) || []).length, 4, "Only multi-item groups should have disclosure navigation.");
   assert.equal((html.match(/<optgroup label=/g) || []).length, 4, "Mobile navigation must preserve the same four groups.");
   assert.deepEqual([...html.matchAll(/<optgroup label="([^"]+)"/g)].map(match => match[1]), ["My Team", "League", "Players", "Extras"], "Single tools should not have wrapper groups.");
   const groups = [...html.matchAll(/<details class="nav-group[^"]*"[^>]*>[\s\S]*?<\/details>/g)];
   assert.ok(groups.every(([group]) => (group.match(/class="nav-btn"/g) || []).length > 1), "Every collapsible navigation group must contain multiple destinations.");
   assert.match(html, /<button class="nav-btn nav-direct" data-tab="tab-draft">[\s\S]*?<span>Draft Room<\/span><\/button>/, "Draft Room should be a direct destination.");
-  for (const label of ["My Roster", "Schedule &amp; Coverage", "Waiver Planner", "Trade Analyzer", "Team Grade", "Playoff Scenarios", "Compare Players", "Strength of Schedule"]) {
+  for (const label of ["My Roster", "Schedule &amp; Coverage", "Waiver Planner", "Trade Analyzer", "Team Grade", "Playoff Scenarios", "Start/Sit &amp; Matchups", "Power &amp; Grades", "Strength of Schedule"]) {
     assert.ok(html.includes(`>${label}</option>`) || html.includes(`>${label}</button>`), `Navigation should use a clear label for ${label}.`);
   }
   assert.match(html, /<button class="nav-btn nav-direct" data-tab="tab-inbox">/, "GM Inbox must be a direct navigation item.");
@@ -238,7 +244,7 @@ test("browser regression harness is wired to the app and includes saved-state co
   const html = read("tests/optimizer-regression.html");
   const appHtml = read("index.html");
 
-  assert.match(html, /src="\.\.\/index\.html\?v=20261231-weekly-recap-1&amp;resume=0"/, "Regression harness must load the current app release without resuming personal snapshots.");
+  assert.match(html, /src="\.\.\/index\.html\?v=20261231-fewer-tools-1&amp;resume=0"/, "Regression harness must load the current app release without resuming personal snapshots.");
   assert.doesNotMatch(appHtml, /id="loadRecordsBtn"/, "Records must load automatically without a manual refresh button.");
   assert.match(html, /runOptimizerFixtures/, "Regression harness must execute its fixtures.");
   assert.match(html, /Cross-league queue saves to target budget/, "Saved FAAB state should remain covered.");
@@ -271,7 +277,7 @@ test("navigation provides an accessible content landmark and consistent destinat
   const html = read("index.html");
   assert.match(html, /<a class="skip-to-tool" href="#mainContent">/, "Keyboard users need a shortcut past navigation.");
   assert.match(html, /<main id="mainContent" class="content-stack" tabindex="-1" aria-label="Current tool">/, "The current tool needs a focusable main landmark.");
-  const desktop = [...html.matchAll(/data-tab="(tab-[^"]+)"/g)].map(match => match[1]);
+  const desktop = [...html.matchAll(/(?<!hidden )data-tab="(tab-[^"]+)"/g)].map(match => match[1]);
   const mobile = [...html.matchAll(/<option value="(tab-[^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(desktop, mobile, "Desktop and mobile destinations should appear in exactly the same order.");
 });

@@ -16,7 +16,8 @@ test("a menu click during a sync is kept and opened when the sync ends", () => {
     querySelectorAll: () => []
   };
   const context = vm.createContext({ document });
-  vm.runInContext(app.slice(app.indexOf("const LOAD_STEPS"), app.indexOf("\nfunction setLoadProgress(")) +
+  vm.runInContext(app.slice(app.indexOf("const TOOL_FAMILIES"), app.indexOf("\nfunction renderToolFamily(")) +
+    app.slice(app.indexOf("const LOAD_STEPS"), app.indexOf("\nfunction setLoadProgress(")) +
     "\nvar connectionSyncBusy = true;", context);
   context.rememberNavChoice("tab-standings");
   assert.match(note.textContent, /Standings opens as soon as/);
