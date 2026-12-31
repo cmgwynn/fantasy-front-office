@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-real-playoffs-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-league-history-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -89,6 +89,7 @@
       <option value="tab-standings">Standings</option>
       <option value="tab-matchup">Matchup Simulator</option>
       <option value="tab-bracket">Playoff Scenarios</option>
+      <option value="tab-records">League History</option>
       </optgroup>
       <optgroup label="Players">
       <option value="tab-analytics">Player Analytics</option>
@@ -98,7 +99,6 @@
       <option value="tab-draft">Draft Room</option>
       <optgroup label="Extras">
       <option value="tab-power">Power &amp; Grades</option>
-      <option value="tab-records">Records &amp; Rivalries</option>
       </optgroup>
       <option value="tab-connect" selected>Connect leagues</option>
     </select>
@@ -122,6 +122,7 @@
           <button class="nav-btn" data-tab="tab-standings">Standings</button>
           <button class="nav-btn" data-tab="tab-matchup">Matchup Simulator</button>
           <button class="nav-btn" data-tab="tab-bracket">Playoff Scenarios</button>
+          <button class="nav-btn" data-tab="tab-records">League History</button>
         </div>
       </details>
       <details class="nav-group" name="sidebar-section">
@@ -140,7 +141,6 @@
         <div class="nav-group-items">
           <button class="nav-btn" hidden data-tab="tab-grades">Team Grade</button>
           <button class="nav-btn" data-tab="tab-power">Power &amp; Grades</button>
-          <button class="nav-btn" data-tab="tab-records">Records &amp; Rivalries</button>
         </div>
       </details>
       <button class="nav-btn active nav-direct" data-tab="tab-connect" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg><span>Connect leagues</span></button>
@@ -307,10 +307,19 @@
     </div>
 
     <div id="tab-records" class="tab-page">
-      <div>
-        <h2>Records &amp; Rivalries</h2>
-        <p class="comparison-note">Past scores and head-to-head results. For fun, not start/sit advice.</p>
+      <div class="wrapped-head">
+        <div class="tool-intro"><h2>League History</h2><p>Every champion, manager and grudge since your league began.</p></div>
+        <div class="wrapped-share"><button type="button" class="share-card-btn" data-share-card="history" hidden>Share league history</button></div>
       </div>
+      <div id="leagueHistoryScope" class="seg-bar-container" role="group" aria-label="Seasons to show" hidden>
+        <button type="button" class="seg-btn active" data-history-scope="all" aria-pressed="true">All time</button>
+        <button type="button" class="seg-btn" data-history-scope="season" aria-pressed="false">This season</button>
+      </div>
+      <p id="leagueHistoryStatus" class="comparison-note" role="status"></p>
+      <div id="leagueHistory" class="lh"></div>
+      <details class="data-credit lh-about">
+        <summary>About the numbers</summary>
+        <p id="leagueHistoryAbout"></p>
       <p id="recordsStatus" class="comparison-note" role="status">Connect a league to view records.</p>
       <div id="leagueRecordsResults"></div>
       <details class="gm-secondary">
@@ -338,6 +347,7 @@
         </select>
         <p id="careerHistoryAnswer" class="comparison-note" aria-live="polite"></p>
         <div id="careerHistoryResults"></div>
+      </details>
       </details>
     </div>
 
@@ -1259,31 +1269,32 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-real-playoffs-1"></script>
-<script src="monetization-config.js?v=20261231-real-playoffs-1"></script>
-<script src="data-fetch.js?v=20261231-real-playoffs-1"></script>
-<script src="scoring.js?v=20261231-real-playoffs-1"></script>
-<script src="demo-league.js?v=20261231-real-playoffs-1"></script>
-<script src="league-records.js?v=20261231-real-playoffs-1"></script>
-<script src="weekly-recap.js?v=20261231-real-playoffs-1"></script>
-<script src="season-wrapped.js?v=20261231-real-playoffs-1"></script>
-<script src="workspace-backup.js?v=20261231-real-playoffs-1"></script>
-<script src="playoff-simulator.js?v=20261231-real-playoffs-1"></script>
-<script src="weekly-matchups.js?v=20261231-real-playoffs-1"></script>
-<script src="backfield-cards.js?v=20261231-real-playoffs-1"></script>
-<script src="downfield-cards.js?v=20261231-real-playoffs-1"></script>
-<script src="player-ranks.js?v=20261231-real-playoffs-1"></script>
-<script src="analytics-chart.js?v=20261231-real-playoffs-1"></script>
-<script src="share-cards.js?v=20261231-real-playoffs-1"></script>
-<script src="feedback.js?v=20261231-real-playoffs-1"></script>
-<script src="playoff-results.js?v=20261231-real-playoffs-1"></script>
-<script src="playoff-push.js?v=20261231-real-playoffs-1"></script>
-<script src="pickup-planner.js?v=20261231-real-playoffs-1"></script>
-<script src="waiver-day.js?v=20261231-real-playoffs-1"></script>
-<script src="league-schedule.js?v=20261231-real-playoffs-1"></script>
-<script src="usage-metrics.js?v=20261231-real-playoffs-1"></script>
-<script src="app.js?v=20261231-real-playoffs-1"></script>
-<script src="release-updates.js?v=20261231-real-playoffs-1"></script>
-<script src="gameday.js?v=20261231-real-playoffs-1"></script>
+<script src="pwa.js?v=20261231-league-history-1"></script>
+<script src="monetization-config.js?v=20261231-league-history-1"></script>
+<script src="data-fetch.js?v=20261231-league-history-1"></script>
+<script src="scoring.js?v=20261231-league-history-1"></script>
+<script src="demo-league.js?v=20261231-league-history-1"></script>
+<script src="league-records.js?v=20261231-league-history-1"></script>
+<script src="weekly-recap.js?v=20261231-league-history-1"></script>
+<script src="season-wrapped.js?v=20261231-league-history-1"></script>
+<script src="league-history.js?v=20261231-league-history-1"></script>
+<script src="workspace-backup.js?v=20261231-league-history-1"></script>
+<script src="playoff-simulator.js?v=20261231-league-history-1"></script>
+<script src="weekly-matchups.js?v=20261231-league-history-1"></script>
+<script src="backfield-cards.js?v=20261231-league-history-1"></script>
+<script src="downfield-cards.js?v=20261231-league-history-1"></script>
+<script src="player-ranks.js?v=20261231-league-history-1"></script>
+<script src="analytics-chart.js?v=20261231-league-history-1"></script>
+<script src="share-cards.js?v=20261231-league-history-1"></script>
+<script src="feedback.js?v=20261231-league-history-1"></script>
+<script src="playoff-results.js?v=20261231-league-history-1"></script>
+<script src="playoff-push.js?v=20261231-league-history-1"></script>
+<script src="pickup-planner.js?v=20261231-league-history-1"></script>
+<script src="waiver-day.js?v=20261231-league-history-1"></script>
+<script src="league-schedule.js?v=20261231-league-history-1"></script>
+<script src="usage-metrics.js?v=20261231-league-history-1"></script>
+<script src="app.js?v=20261231-league-history-1"></script>
+<script src="release-updates.js?v=20261231-league-history-1"></script>
+<script src="gameday.js?v=20261231-league-history-1"></script>
 </body>
 </html>
