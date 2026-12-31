@@ -455,12 +455,13 @@
     const scored = [];
     const rows = games.filter(game => game.awayId !== null).map(game => {
       const home = byId(game.homeId), away = byId(game.awayId);
-      const projA = projections ? getScheduleTeamProjection(home, week, projections) : null;
-      const projB = projections ? getScheduleTeamProjection(away, week, projections) : null;
+      const live = getScheduleLive(game, week);
+      const projA = live ? live.a.projected : projections ? getScheduleTeamProjection(home, week, projections) : null;
+      const projB = live ? live.b.projected : projections ? getScheduleTeamProjection(away, week, projections) : null;
       const hasScores = Number.isFinite(game.homePts) && Number.isFinite(game.awayPts) && (game.homePts > 0 || game.awayPts > 0);
       const a = final && hasScores ? game.homePts : projA;
       const b = final && hasScores ? game.awayPts : projB;
-      const odds = !final && projA !== null && projB !== null ? Math.round(computeHeadToHeadWinProb(projA, projB)) : null;
+      const odds = live ? (live.pct === null ? null : Math.round(live.pct)) : !final && projA !== null && projB !== null ? Math.round(computeHeadToHeadWinProb(projA, projB)) : null;
       if (final && hasScores) scored.push({ home, away, a, b });
       const side = (m, score, otherScore, pct) => ({
         title: m ? teamParts(m)[0] : "TBD", subtitle: m ? record(m) : "", image: m?.ownerAvatar,

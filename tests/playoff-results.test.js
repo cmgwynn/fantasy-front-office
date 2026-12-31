@@ -27,7 +27,7 @@ function setup({ week = 17, fetchJson, provider = "sleeper" } = {}) {
     document: { getElementById: element, querySelector: () => null, addEventListener() {} },
     state: { managers, players: {}, week, currentNflSelection: { season: "2026", week }, activeLeague: { provider, leagueId: "1", season: "2026", playoffWeekStart: 15, playoffRoundType: 0 } },
     getLeagueRecordsKey: () => "key", draftEscapeHtml: String, splitTeamLabel: manager => [manager.teamName, ""], renderTeamAvatarHTML: () => "",
-    calcPlayoffWeekProjection: () => ({ total: 100 }), computeHeadToHeadWinProb: () => 50, getConsolationMode: () => "toilet",
+    calcPlayoffWeekProjection: () => ({ total: 100 }), computeHeadToHeadWinProb: () => 50, getSetLineupSide: () => null, getConsolationMode: () => "toilet",
     renderPlayoffBracketTab: () => { calls.renders++; }, renderStandingsTab() {}, renderPowerTab() {}
   };
   sandbox.FFOData = { fetchJson: fetchJson || (async url => url.endsWith("winners_bracket") ? bracket : url.endsWith("losers_bracket") ? [] : [{ roster_id: 6, points: 125.7, starters: [] }, { roster_id: 8, points: 113.3, starters: [] }]) };

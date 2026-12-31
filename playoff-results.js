@@ -112,7 +112,17 @@
     });
   }
 
+  // Half of the spread, squared, that computeHeadToHeadWinProb gives a week still to come.
+  const LATER_WEEK_VARIANCE = 21.5 ** 2 / 2;
+
+  // Points and projection for a round. The current week comes from the same live lineup totals as every other page.
   function sideTotals(data, manager, weeks) {
+    const live = weeks.includes(Number(state.week)) && Number(state.week) === Number(state.currentNflSelection?.week) ? getSetLineupSide(manager.rosterId) : null;
+    if (live && live.projected !== null) {
+      const others = weeks.filter(week => week !== Number(state.week)), past = others.filter(week => week < Number(state.week)), later = others.filter(week => week > Number(state.week));
+      const before = past.reduce((sum, week) => sum + (data.scores.get(`${week}:${manager.rosterId}`) || 0), 0), after = later.reduce((sum, week) => sum + projection(data, manager, week), 0);
+      return { ready: true, live: true, started: live.started || past.length > 0, hasPoints: true, points: before + live.points, projected: before + live.projected + after, variance: live.variance + later.length * LATER_WEEK_VARIANCE };
+    }
     const scored = weeks.map(week => data.scores.get(`${week}:${manager.rosterId}`)).filter(value => value !== undefined);
     return { ready: lineupReady(data, manager, weeks), points: scored.reduce((sum, value) => sum + value, 0), hasPoints: scored.length > 0, projected: weeks.reduce((sum, week) => sum + projection(data, manager, week), 0) };
   }
@@ -136,12 +146,13 @@
       if (!manager) return `<div class="bracket-slot is-result"><span class="bracket-team"><strong>To be decided</strong></span></div>`;
       const [name] = splitTeamLabel(manager);
       const won = decided(game) && String(game.w) === String(id);
-      const started = totals && other && (totals.points > 0 || other.points > 0);
-      const odds = totals && other && !started && totals.ready && other.ready ? computeHeadToHeadWinProb(totals.projected, other.projected, data.weeks[game.r - 1]?.length || 1) : null;
+      const started = totals && other && (totals.started || other.started || totals.points > 0 || other.points > 0);
+      const odds = totals?.live && other?.live ? FFOGameday.winProbability(totals, other) : totals && other && !started && totals.ready && other.ready ? computeHeadToHeadWinProb(totals.projected, other.projected, data.weeks[game.r - 1]?.length || 1) : null;
+      const chance = odds === null ? "" : `<small class="${odds >= 50 ? "good" : ""}">${odds.toFixed(0)}% to win</small>`;
       const score = !totals ? "" : decided(game)
         ? `<strong>${totals.hasPoints ? totals.points.toFixed(1) : "--"}</strong><small>${resultLabel(game, won)}</small>`
-        : started ? `<strong>${totals.points.toFixed(1)}</strong><small>proj ${totals.projected.toFixed(1)}</small>`
-        : `<strong>${totals.projected.toFixed(1)} proj</strong>${odds === null ? (totals.ready ? "" : "<small>Starter not projected</small>") : `<small class="${odds >= 50 ? "good" : ""}">${odds.toFixed(0)}% to win</small>`}`;
+        : started ? `<strong>${totals.points.toFixed(1)}</strong><small>proj ${totals.projected.toFixed(1)}</small>${chance}`
+        : `<strong>${totals.projected.toFixed(1)} proj</strong>${odds === null ? (totals.ready ? "" : "<small>Starter not projected</small>") : chance}`;
       const record = `${manager.wins || 0}-${manager.losses || 0}${manager.ties ? `-${manager.ties}` : ""}`;
       return `<div class="bracket-slot is-result${won ? " winner" : ""}${decided(game) && !won ? " is-out" : ""}${manager.rosterId === myRosterId ? " mine" : ""}">
         <span class="seed-pill">${seeds.get(String(id)) || "–"}</span>${renderTeamAvatarHTML(manager)}
@@ -152,7 +163,7 @@
       const sides = [game.t1, game.t2].map(id => managers.get(String(id)));
       const totals = sides.map(manager => manager ? sideTotals(data, manager, weeks) : null);
       const place = game.p > 1 ? `${ordinal(placeOf(game.p))} place game` : game.p === 1 ? (toilet ? "Last place" : consolation ? "Consolation final" : "Final") : "";
-      const live = !decided(game) && totals.some(side => side?.points > 0);
+      const live = !decided(game) && totals.some(side => side?.started || side?.points > 0);
       const both = sides.every(Boolean);
       return `<div class="bracket-match-card${toilet ? " is-toilet" : ""}">
         <div class="bracket-match-hdr"><span>${escape([place, decided(game) ? "Result" : live ? "In progress" : "Not started"].filter(Boolean).join(" · "))}</span>${both && !decided(game) ? `<button type="button" class="bracket-h2h" onclick="openMatchupInSimulator(${Number(sides[0].rosterId)}, ${Number(sides[1].rosterId)})">Head-to-head</button>` : ""}</div>

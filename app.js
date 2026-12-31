@@ -1821,10 +1821,11 @@ async function refreshLiveInputs() {
   }
 }
 
-// Scores for My Roster and Matchup Simulator come from Gameday, which only updates itself while it is open.
+// Scores and win chances on these pages come from Gameday, which only updates itself while it is open.
+const LIVE_SCORE_TOOLS = new Set(["tab-roster", "tab-matchup", "tab-inbox", "tab-waiver", "tab-bracket", "tab-planner", "tab-standings"]);
 function refreshLiveScores() {
   const gameday = window.FFOGameday, data = gameday?.data;
-  if (document.hidden || !["tab-roster", "tab-matchup", "tab-inbox", "tab-waiver"].includes(activeTabId()) || !window.FFOUsage?.isAllowed() || !gameday || gameday.freshness.loading) return;
+  if (document.hidden || !LIVE_SCORE_TOOLS.has(activeTabId()) || !window.FFOUsage?.isAllowed() || !gameday || gameday.freshness.loading) return;
   if (!data) { if (state.activeLeague && !state.activeLeague.isDemo) gameday.ensureData(); return; }
   const now = Date.now(), playing = data.scoreboard?.games?.some(game => game.state === "in" || (game.state === "pre" && game.kickoff && game.kickoff <= now));
   if (now - gameday.freshness.checkedAt >= (playing ? 60000 : PLAYER_FEED_TTL_MS)) gameday.refresh();
@@ -1841,12 +1842,39 @@ function getLiveProjection(player) {
   return { total: scored + left, scored, left, started: true, final: game.state === "post" };
 }
 
-// Win chance for two lineups, with less room for a comeback as their games finish.
+// This league's Gameday entry, when Gameday holds the week on screen.
+function getGamedayEntry() {
+  const data = window.FFOGameday?.data, league = state.activeLeague;
+  if (!data || !league || league.isDemo || state.workspaceSnapshot || Number(data.week) !== Number(state.week) || String(data.season) !== String(league.season)) return null;
+  return data.leagues.find(item => item.key === `${league.provider}:${league.leagueId}`) || null;
+}
+
+// Totals for any set of players, in the shape Gameday's win chance formula takes.
+function getLineupSide(players) {
+  const items = players.filter(Boolean).map(player => ({ ...getLiveProjection(player), projected: Number(player.projectedPoints) || 0 }));
+  return {
+    points: items.reduce((sum, item) => sum + item.scored, 0), projected: items.reduce((sum, item) => sum + item.total, 0),
+    variance: items.reduce((sum, item) => sum + (item.projected ? 0.2025 * item.projected * item.left : 0), 0), started: items.some(item => item.started)
+  };
+}
+
 function getLiveWinProb(playersA, playersB) {
-  const sides = [playersA, playersB].map(players => players.filter(Boolean).map(player => ({ ...getLiveProjection(player), projected: Number(player.projectedPoints) || 0 })));
-  const [a, b] = sides.map(side => side.reduce((sum, item) => sum + item.total, 0)), all = sides.flat();
-  const share = all.some(item => item.started) ? all.reduce((sum, item) => sum + item.left, 0) / Math.max(1, all.reduce((sum, item) => sum + item.projected, 0)) : 1;
-  return share < 0.005 ? a > b ? 100 : a < b ? 0 : 50 : computeHeadToHeadWinProb(a, b, share);
+  return window.FFOGameday.winProbability(getLineupSide(playersA), getLineupSide(playersB));
+}
+
+// One team's set lineup this week: Gameday's own totals when it has them, otherwise the starters loaded with the league.
+function getSetLineupSide(rosterId) {
+  const entry = getGamedayEntry(), id = String(rosterId);
+  const live = entry?.sides?.find(side => side.teamId === id) || [entry?.me, entry?.opp].find(side => side && String(side.teamId) === id);
+  if (live) return { points: live.points, projected: live.projected, variance: live.variance, started: live.players.some(player => ["in", "post"].includes(player.gameState)) };
+  const starters = (state.managers.find(manager => String(manager.rosterId) === id)?.starters || []).map(starter => state.players[starter]).filter(Boolean);
+  return starters.length ? getLineupSide(starters) : null;
+}
+
+// Every page's win chance for a matchup this week, so the same game never shows two numbers.
+function getMatchupOdds(rosterIdA, rosterIdB) {
+  const a = getSetLineupSide(rosterIdA), b = getSetLineupSide(rosterIdB);
+  return a && b ? { a, b, pct: window.FFOGameday?.winProbability(a, b) ?? null } : null;
 }
 
 // ESPN's originals are about 250 KB each; its resizer returns the same photo at the size shown here for about 20 KB.
@@ -3815,6 +3843,8 @@ function renderRosterWaivers() {
 document.addEventListener("ffo:gameday-data", () => {
   if (activeTabId() === "tab-roster") renderRosterTab(Number(document.getElementById("teamSelect")?.value || 0));
   if (activeTabId() === "tab-matchup") renderMatchupSim();
+  if (activeTabId() === "tab-bracket") renderPlayoffBracketTab();
+  if (activeTabId() === "tab-planner") redrawLeagueSchedule();
 });
 
 function refreshRosterGames() {
@@ -9499,7 +9529,7 @@ async function refreshLiveMatchups() {
   }
 }
 
-let simLineupMode = "optimal";
+let simLineupMode = "set";
 let simTeamASelection = null;
 
 function rememberSimTeamA() {
@@ -9542,7 +9572,11 @@ function syncSimWeekSelect() {
 
 function getSimLineup(manager, slots) {
   const setIds = new Set((manager.starters || []).map(String));
-  if (simLineupMode === "set") return slots.map((_, index) => ({ player: state.players[manager.starters?.[index]] || null, benched: false }));
+  if (simLineupMode === "set") {
+    // Gameday may already know about a lineup change made since the league loaded.
+    const live = getGamedayEntry()?.sides?.find(side => side.teamId === String(manager.rosterId))?.players;
+    return slots.map((_, index) => ({ player: state.players[live ? live[index]?.id : manager.starters?.[index]] || null, benched: false }));
+  }
   const rosterIds = getPlannerRosterIds(manager);
   const unavailable = rosterIds.filter(id => ["Out", "IR", "PUP", "Suspended", "Doubtful"].includes(state.players[id]?.injuryStatus));
   // Coin flips stay as they are and started games stay locked, the same as My Roster.
@@ -9598,9 +9632,15 @@ function renderMatchupSim() {
     rowsEl.appendChild(row);
   });
 
+  // Set lineups show the same win chance as every other page. Best lineups are a what-if with their own.
+  const odds = simLineupMode === "set" ? getMatchupOdds(tmA.rosterId, tmB.rosterId) : null;
+  if (Number.isFinite(odds?.pct)) { totA = odds.a.projected; totB = odds.b.projected; }
   const margin = totA - totB;
-  const winA = getLiveWinProb(lineupA.map(entry => entry.player), lineupB.map(entry => entry.player));
-  const winB = 100 - winA;
+  const winA = odds?.pct ?? getLiveWinProb(lineupA.map(entry => entry.player), lineupB.map(entry => entry.player));
+  const winB = 100 - winA, shownA = Math.round(winA);
+  // A starter without a projection would count as zero, so no page gives a number for that matchup.
+  const missing = Boolean(odds) && odds.pct === null;
+  const winLabel = simLineupMode === "set" ? "Win Prob" : "Win Prob with best lineups";
   const gainText = (manager, total) => {
     if (simLineupMode !== "optimal") return "";
     const gain = total - setTotal(manager);
@@ -9609,11 +9649,11 @@ function renderMatchupSim() {
 
   document.getElementById("simTeamHeadA").innerHTML = renderSimTeamHead(tmA);
   document.getElementById("simTeamHeadB").innerHTML = renderSimTeamHead(tmB);
-  document.getElementById("simBannerA").textContent = `Win Prob: ${winA.toFixed(1)}%`;
+  document.getElementById("simBannerA").textContent = missing ? "No win chance: a starter has no projection" : `${winLabel}: ${shownA}%`;
   document.getElementById("simBannerA").style.color = winA >= winB ? "var(--good)" : "var(--bad)";
   document.getElementById("simScoreA").textContent = `Proj ${totA.toFixed(2)} pts (${margin >= 0 ? "+" : ""}${margin.toFixed(2)})${gainText(tmA, totA)}`;
 
-  document.getElementById("simBannerB").textContent = `Win Prob: ${winB.toFixed(1)}%`;
+  document.getElementById("simBannerB").textContent = missing ? "No win chance yet" : `${winLabel}: ${100 - shownA}%`;
   document.getElementById("simBannerB").style.color = winB > winA ? "var(--good)" : "var(--bad)";
   document.getElementById("simScoreB").textContent = `Proj ${totB.toFixed(2)} pts${gainText(tmB, totB)}`;
 }
