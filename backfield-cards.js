@@ -88,13 +88,18 @@
       rows.map(([label, key, format]) => `<tr><th scope="row">${label}</th>${cell(own, key, format)}${cell(opponent, key, format)}</tr>`).join("")}</tbody></table>`;
   }
 
+  const ROLE_TEXT = { steady: "Lasting role", growing: "Growing role", spike: "One-week spike", dip: "Recent dip", uneven: "Up-and-down role", small: "Small role", new: "Too few games" };
+  function roleHtml(role) {
+    return role ? `<span class="role-tag is-${escape(role.role)}">${escape(ROLE_TEXT[role.role] || "")}</span>` : "";
+  }
+
   function cardHtml(data, summary, hasLeague) {
     const facts = reads(data, summary);
     const players = summary.shown.map(player => {
       const status = player.live?.injuryStatus && !["Healthy", "Active"].includes(player.live.injuryStatus) ? ` · ${player.live.injuryStatus}` : "";
       const weekly = player.recent ? `Chances by week: ${player.recent.byWeek.map(count => count ?? "out").join(", ")}` : "No chances in the last four games";
       return `<li${player.live?.onRoster ? ' class="is-mine"' : ""}><span class="matchup-photo" aria-hidden="true">${escape(player.name.charAt(0))}${player.live?.photo ? `<img src="${escape(player.live.photo)}" alt="" loading="lazy" onerror="this.hidden=true">` : ""}</span>
-        <div><strong>${escape(player.name)}</strong><small>${player.live?.onRoster ? "Your roster · " : ""}${escape(weekly)}${escape(status)}</small></div>
+        <div><strong>${escape(player.name)}</strong><small>${player.live?.onRoster ? "Your roster · " : ""}${escape(weekly)}${escape(status)}</small>${roleHtml(data.roles?.[player.sleeperId])}</div>
         ${hasLeague ? `<div class="backfield-number"><strong>${Number.isFinite(player.live?.projection) ? player.live.projection.toFixed(1) : "–"}</strong><small>${escape(player.live?.projectionLabel || "proj pts")}</small></div>` : ""}
         <div class="backfield-number"><strong>${player.touchdownChance === null ? "–" : percent(player.touchdownChance)}</strong><small>TD chance</small></div></li>`;
     }).join("");
@@ -140,7 +145,8 @@
     return data;
   }
 
-  const api = Object.freeze({ touchdownChance, summarize, reads, render, describeSource, describeBacktest, validate });
+  const helpers = Object.freeze({ escape, percent, ordinal, gameHeading, roleHtml, ROLE_TEXT, OUT, SMALL_SAMPLE });
+  const api = Object.freeze({ helpers, touchdownChance, summarize, reads, render, describeSource, describeBacktest, validate });
   if (typeof window !== "undefined") window.FFOBackfields = api;
   if (typeof module !== "undefined") module.exports = api; // the nightly data build backtests this same formula
 })();
