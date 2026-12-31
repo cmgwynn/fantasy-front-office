@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-quiet-sources-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-downfield-cards-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -163,10 +163,7 @@
     </div>
     <div id="workspaceSnapshotBanner" class="workspace-banner" role="status" hidden></div>
     <p id="decisionDataStatus" class="decision-data-status" role="status" hidden></p>
-    <details id="scoringCoverage" class="tool-disclosure" hidden>
-      <summary id="scoringCoverageSummary">Scoring coverage</summary>
-      <p class="comparison-note" id="scoringCoverageDetail"></p>
-    </details>
+    <p id="scoringWarning" class="decision-data-status has-errors" role="status" hidden></p>
     <aside id="connectionWelcome" class="workspace-banner" hidden aria-label="Connection complete">
       <span data-connection-welcome></span>
       <button type="button" class="btn-builder-action" data-review-first-lineup>Review lineup</button>
@@ -697,8 +694,8 @@
         <p class="comparison-note"><strong>Role labels</strong> look at carries plus targets in every game a player was active for. <b>One-week spike</b> means only one starter-sized game (8 or more) in the last three, from someone who was not getting that work before. <b>Lasting role</b> means at least three of the last four. <b>Growing role</b> means the last three were well above what came before; part of that usually fades. <b>Up-and-down role</b> means enough work on average, but not every week. <span id="backfieldRoleCheck"></span></p>
         <p class="comparison-note"><strong>Pickup advice</strong> comes from Waiver Planner, so both tools give the same answer. Check waivers and kickoff times in your league app before you move.</p>
         <p class="comparison-note"><strong>Line yards</strong> credit the blocking: all of a run's first 4 yards, half of yards 5–10, none after that, and extra blame for losses. Ranks are not adjusted for schedule.</p>
-        <p class="comparison-note">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Projections and injury status: Sleeper or your league provider.</p>
       </details>
+      <p class="data-credit">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Projections and injury status: Sleeper or your league provider.</p>
     </div>
 
     <div id="tab-downfield" class="tab-page">
@@ -728,8 +725,8 @@
         <p class="comparison-note"><strong>Role labels</strong> look at targets in every game a player was active for. <b>One-week spike</b> means only one starter-sized game (4 or more) in the last three, from someone who was not getting that work before. <b>Lasting role</b> means at least three of the last four. <b>Growing role</b> means the last three were well above what came before; part of that usually fades. <b>Up-and-down role</b> means enough work on average, but not every week. <span id="downfieldRoleCheck"></span></p>
         <p class="comparison-note"><strong>Pickup advice</strong> comes from Waiver Planner, so both tools give the same answer. Check waivers and kickoff times in your league app before you move.</p>
         <p class="comparison-note">Matchup ranks are separate for wide receivers and tight ends, because many defenses are good against one and not the other. They are not adjusted for schedule.</p>
-        <p class="comparison-note">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Projections and injury status: Sleeper or your league provider.</p>
       </details>
+      <p class="data-credit">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Projections and injury status: Sleeper or your league provider.</p>
     </div>
 
     <div id="tab-weekly-matchups" class="tab-page">
@@ -998,7 +995,6 @@
       <div id="gmBriefing" aria-live="polite"></div>
       <section id="gmAllLeagues" class="gm-all" aria-label="All your leagues" hidden></section>
       <section id="gmScoreboard" class="portfolio-panel gm-scoreboard" aria-label="Current fantasy matchup and league scoreboard" hidden></section>
-      <details id="gmInboxDataDetails" class="gm-action-details" hidden><summary>Data &amp; estimates</summary><p id="gmInboxDataNote" class="comparison-note"></p></details>
       <section class="portfolio-panel gm-queue">
         <div class="draft-panel-heading">
           <div><h3>Recommended moves</h3><span id="gmInboxMeta" class="draft-subtitle">Highest-impact moves first</span></div>
@@ -1235,6 +1231,10 @@
         </aside>
       </div>
     </div>
+    <details id="scoringCoverage" class="data-credit" hidden>
+      <summary>About the numbers</summary>
+      <p id="scoringCoverageDetail"></p>
+    </details>
   </main>
 </div>
 
@@ -1260,29 +1260,29 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-quiet-sources-1"></script>
-<script src="monetization-config.js?v=20261231-quiet-sources-1"></script>
-<script src="data-fetch.js?v=20261231-quiet-sources-1"></script>
-<script src="scoring.js?v=20261231-quiet-sources-1"></script>
-<script src="demo-league.js?v=20261231-quiet-sources-1"></script>
-<script src="league-records.js?v=20261231-quiet-sources-1"></script>
-<script src="season-wrapped.js?v=20261231-quiet-sources-1"></script>
-<script src="workspace-backup.js?v=20261231-quiet-sources-1"></script>
-<script src="playoff-simulator.js?v=20261231-quiet-sources-1"></script>
-<script src="weekly-matchups.js?v=20261231-quiet-sources-1"></script>
-<script src="backfield-cards.js?v=20261231-quiet-sources-1"></script>
-<script src="downfield-cards.js?v=20261231-quiet-sources-1"></script>
-<script src="player-ranks.js?v=20261231-quiet-sources-1"></script>
-<script src="analytics-chart.js?v=20261231-quiet-sources-1"></script>
-<script src="share-cards.js?v=20261231-quiet-sources-1"></script>
-<script src="feedback.js?v=20261231-quiet-sources-1"></script>
-<script src="playoff-push.js?v=20261231-quiet-sources-1"></script>
-<script src="pickup-planner.js?v=20261231-quiet-sources-1"></script>
-<script src="waiver-day.js?v=20261231-quiet-sources-1"></script>
-<script src="league-schedule.js?v=20261231-quiet-sources-1"></script>
-<script src="usage-metrics.js?v=20261231-quiet-sources-1"></script>
-<script src="app.js?v=20261231-quiet-sources-1"></script>
-<script src="release-updates.js?v=20261231-quiet-sources-1"></script>
-<script src="gameday.js?v=20261231-quiet-sources-1"></script>
+<script src="pwa.js?v=20261231-downfield-cards-1"></script>
+<script src="monetization-config.js?v=20261231-downfield-cards-1"></script>
+<script src="data-fetch.js?v=20261231-downfield-cards-1"></script>
+<script src="scoring.js?v=20261231-downfield-cards-1"></script>
+<script src="demo-league.js?v=20261231-downfield-cards-1"></script>
+<script src="league-records.js?v=20261231-downfield-cards-1"></script>
+<script src="season-wrapped.js?v=20261231-downfield-cards-1"></script>
+<script src="workspace-backup.js?v=20261231-downfield-cards-1"></script>
+<script src="playoff-simulator.js?v=20261231-downfield-cards-1"></script>
+<script src="weekly-matchups.js?v=20261231-downfield-cards-1"></script>
+<script src="backfield-cards.js?v=20261231-downfield-cards-1"></script>
+<script src="downfield-cards.js?v=20261231-downfield-cards-1"></script>
+<script src="player-ranks.js?v=20261231-downfield-cards-1"></script>
+<script src="analytics-chart.js?v=20261231-downfield-cards-1"></script>
+<script src="share-cards.js?v=20261231-downfield-cards-1"></script>
+<script src="feedback.js?v=20261231-downfield-cards-1"></script>
+<script src="playoff-push.js?v=20261231-downfield-cards-1"></script>
+<script src="pickup-planner.js?v=20261231-downfield-cards-1"></script>
+<script src="waiver-day.js?v=20261231-downfield-cards-1"></script>
+<script src="league-schedule.js?v=20261231-downfield-cards-1"></script>
+<script src="usage-metrics.js?v=20261231-downfield-cards-1"></script>
+<script src="app.js?v=20261231-downfield-cards-1"></script>
+<script src="release-updates.js?v=20261231-downfield-cards-1"></script>
+<script src="gameday.js?v=20261231-downfield-cards-1"></script>
 </body>
 </html>
