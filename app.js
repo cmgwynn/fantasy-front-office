@@ -809,7 +809,7 @@ function renderDecisionDataStatus() {
       FFOScoring.describe(state.activeLeague.scoringSettings || {}, state.activeLeague.provider);
     const issue = getScoringDecisionIssue();
     document.getElementById("scoringCoverageSummary").textContent = issue ? "Scoring coverage incomplete — review before acting" : "Scoring and projection sources";
-    document.getElementById("scoringCoverageDetail").textContent = `${issue} ${report.summary} ${getProjectionSourceNote()}`.trim();
+    document.getElementById("scoringCoverageDetail").textContent = `${issue} ${getProjectionGapNote()} ${report.summary} ${getProjectionSourceNote()}`.trim();
   }
 }
 
@@ -1777,6 +1777,7 @@ function defaultRealisticProj(m) {
 
 function computeLeagueProj(m, st, rules) {
   m.projectionScoringIssue = "";
+  m.unprojectedRules = [];
   m.projectionSource = "stat projection";
   if (m.isDemo) return ["Out", "IR", "Suspended", "PUP"].includes(m.injuryStatus) ? 0 : Math.max(0, st?.pts_ppr || 0);
   const sleeperProjectionFeedIsAuthoritative = state.activeLeague?.provider === "sleeper"
@@ -1791,8 +1792,15 @@ function computeLeagueProj(m, st, rules) {
   const coverage = scoreConfiguredStats(st, rules, m.position);
   const scored = coverage.points;
   if (scored !== null) {
+    m.unprojectedRules = coverage.unprojected || [];
     if (st?.ffoContext === `${getLeagueRecordsKey()}:${state.week}`) m.projectionSource = "ESPN league-scored projection";
     return scored;
+  }
+  // Sleeper leaves a player's stats out entirely when it does not expect him to play.
+  if (sleeperProjectionFeedIsAuthoritative && !coverage.unsupported.length && !Object.entries(st || {}).some(([key, value]) => value != null && /^(?:pts_|pass_|rush_|rec(?:_|$)|fg|xp|sack|int$)/.test(key))) {
+    m.projectionScoringIssue = "no weekly projection";
+    m.projectionSource = "not projected";
+    return 0;
   }
   m.projectionScoringIssue = [...coverage.unsupported, ...coverage.missing].join(", ");
   m.projectionSource = sleeperProjectionFeedIsAuthoritative ? "unavailable" : "model fallback";
@@ -1825,8 +1833,18 @@ function getScoringDecisionIssue(playerIds = state.managers.flatMap(manager => m
   const report = FFOScoring.describe(state.activeLeague.scoringSettings || {}, state.activeLeague.provider);
   const providerTotals = playerIds.length && playerIds.every(id => state.players[id]?.projectionSource === "ESPN league-scored projection");
   if (report.unsupported.length && !providerTotals) return `Unsupported scoring rules: ${report.unsupported.join(", ")}. Projection-based recommendations are unavailable; provider actual scores remain usable.`;
-  const missing = [...new Set(playerIds)].filter(id => state.players[id]?.projectionScoringIssue);
+  const missing = [...new Set(playerIds)].filter(id => state.players[id]?.projectionScoringIssue && state.players[id].projectionSource !== "not projected");
   return missing.length ? `${missing.length} player projection${missing.length === 1 ? " has" : "s have"} incomplete scoring inputs. Custom-scored recommendations are paused; Lineup Optimizer still shows available provider baseline estimates.` : "";
+}
+
+// Says what a complete-looking projection leaves out: bonuses Sleeper does not project, and players it skipped.
+function getProjectionGapNote() {
+  if (state.activeLeague?.provider !== "sleeper") return "";
+  const players = [...new Set(state.managers.flatMap(manager => manager.players || []))].map(id => state.players[id]).filter(Boolean);
+  const bonuses = [...new Set(players.flatMap(player => player.unprojectedRules || []))].filter(key => /^bonus_|_(?:40p|50p|fd)$|^[kp]r_/.test(key));
+  const skipped = players.filter(player => player.projectionSource === "not projected");
+  return [bonuses.length ? `Sleeper does not project some of your league's bonuses, so they count as zero: ${bonuses.join(", ")}.` : "",
+    skipped.length ? `Sleeper has no projection this week for ${skipped.length} rostered player${skipped.length === 1 ? "" : "s"}, who count${skipped.length === 1 ? "s" : ""} as zero: ${skipped.slice(0, 8).map(player => player.name).join(", ")}${skipped.length > 8 ? " and others" : ""}.` : ""].filter(Boolean).join(" ");
 }
 
 function getResolvedPlayoffTeamCount() {

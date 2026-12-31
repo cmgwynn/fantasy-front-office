@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20261231-season-wrapped-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20261231-league-scoring-1&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       const results = [];
@@ -3355,6 +3355,14 @@
         check("Missing bonus counters withhold recommendations rather than becoming verified zeroes",
           scoringPlayer.projectionScoringIssue.includes("bonus_pass_yd_300") &&
           Boolean(getScoringDecisionIssue()) && buildWeeklyRecommendations().length === 0);
+        computeLeagueProj(scoringPlayer, { adp_dd_ppr: 1000, pts_ppr: undefined }, state.activeLeague.scoringSettings);
+        check("A player Sleeper does not project is named as zero without pausing the roster's advice",
+          scoringPlayer.projectionSource === "not projected" && !getScoringDecisionIssue() &&
+          getProjectionGapNote().includes(scoringPlayer.name));
+        check("Rows that rebuild Sleeper's own totals are scored under league rules with missing bonuses named",
+          computeLeagueProj(scoringPlayer, { pass_yd: 250, pass_td: 2, pts_std: 18, pts_ppr: 18 }, state.activeLeague.scoringSettings) === 22 &&
+          !getScoringDecisionIssue() && getProjectionGapNote().includes("bonus_pass_yd_300"));
+        computeLeagueProj(scoringPlayer, state.rawProj[scoringId], state.activeLeague.scoringSettings);
         renderOptimizerTab(0);
         check("Incomplete scoring keeps actual-lineup review available but withholds optimizer advice",
           document.getElementById("optRows").textContent.includes("Optimized lineup advice is paused") &&
