@@ -63,6 +63,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
     else button.removeAttribute("aria-current");
   });
   document.querySelectorAll(".tab-page").forEach(page => page.classList.toggle("active", page.id === tabId));
+  updatePageNotes();
   const mobileTabSelect = document.getElementById("mobileTabSelect");
   if (mobileTabSelect) mobileTabSelect.value = getToolFamily(tabId)?.tools[0][0] || tabId;
   renderToolFamily(tabId);
@@ -883,19 +884,44 @@ function renderDecisionDataStatus() {
     status.append(" ", button);
   }
   status.classList.toggle("has-errors", result.warning);
-  const scoring = document.getElementById("scoringCoverage");
   const warning = document.getElementById("scoringWarning");
-  scoring.hidden = !state.activeLeague || document.getElementById("tab-connect").classList.contains("active");
   warning.hidden = true;
-  if (!scoring.hidden) {
+  if (!state.activeLeague) document.getElementById("scoringCoverageDetail").textContent = "";
+  else {
     const report = state.activeLeague.provider === "yahoo" ? { summary: "Imported point totals must already reflect your league scoring. Re-import to update; these totals are not independently verified." } :
       FFOScoring.describe(state.activeLeague.scoringSettings || {}, state.activeLeague.provider);
     const issue = getScoringDecisionIssue();
-    warning.hidden = !issue;
+    warning.hidden = !issue || document.getElementById("tab-connect").classList.contains("active");
     warning.textContent = issue;
     document.getElementById("scoringCoverageDetail").textContent = `${getProjectionGapNote()} ${report.summary} ${getProjectionSourceNote()} Suggestions are estimates. Review and submit changes in your league.`.trim();
   }
+  updatePageNotes();
 }
+
+// "About the numbers" in the site footer: how the open tool works things out, shown only on request.
+function setPageNote(id, html) {
+  document.getElementById(id).innerHTML = html;
+  updatePageNotes();
+}
+function updatePageNotes() {
+  const tab = document.querySelector(".tab-page.active")?.id;
+  const panel = document.getElementById("pageNotes"), toggle = document.getElementById("pageNotesToggle");
+  if (panel.dataset.tab !== tab) { panel.dataset.tab = tab; delete panel.dataset.open; }
+  panel.querySelectorAll("[data-note-for]").forEach(note => { note.hidden = note.dataset.noteFor !== tab || !note.textContent.trim(); });
+  document.querySelectorAll("[data-credit-for]").forEach(credit => { credit.hidden = credit.dataset.creditFor !== tab; });
+  // League History has its own note; projections and scoring rules play no part there.
+  document.getElementById("scoringCoverage").hidden = ["tab-connect", "tab-records"].includes(tab) || !document.getElementById("scoringCoverageDetail").textContent;
+  toggle.hidden = [...panel.children].every(note => note.hidden);
+  panel.hidden = toggle.hidden || !panel.dataset.open;
+  toggle.setAttribute("aria-expanded", String(!panel.hidden));
+}
+document.getElementById("pageNotesToggle").addEventListener("click", () => {
+  const panel = document.getElementById("pageNotes");
+  if (panel.dataset.open) delete panel.dataset.open;
+  else panel.dataset.open = "true";
+  updatePageNotes();
+  if (!panel.hidden) panel.scrollIntoView({ block: "nearest" });
+});
 
 // Loading screen. A league sync hides half-updated tools, so menu clicks are kept and opened when it ends.
 const LOAD_STEPS = 5;
@@ -7778,13 +7804,14 @@ function renderPlayoffForecast() {
     entry?.error || (entry ? `${entry.report.iterations.toLocaleString()} trials · through Week ${entry.report.completedWeeks} · ${entry.report.playoffTeams} playoff teams${entry.updatedAt ? ` · updated ${new Date(entry.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : ""}` :
       state.activeLeague ? "Loading playoff scenarios…" : "Connect a league to see playoff scenarios.");
   results.replaceChildren();
+  setPageNote("playoffNotes", "");
   if (!entry?.report || entry.error) return;
   const { report } = entry;
+  setPageNote("playoffNotes", `<p class="comparison-note">Each trial plays out the rest of your league schedule using every team's scoring average and variance so far, then runs your league's playoff format. Ties break on record, then points for. Injuries, byes and lineup changes are not modeled. Seed ${report.seed}.</p>`);
   const percent = count => `${(count / report.iterations * 100).toFixed(1)}%`;
   const names = new Map(report.teams.map(team => [team.id, team.name]));
   const escape = draftEscapeHtml;
-  results.innerHTML = `<details class="rivalry-details"><summary>How scenarios work</summary><p class="comparison-note">Each trial plays out the rest of your league schedule using every team's scoring average and variance so far, then runs your league's playoff format. Ties break on record, then points for. Injuries, byes and lineup changes are not modeled. Seed ${report.seed}.</p></details>
-    <div class="table-wrap" role="region" aria-label="Schedule simulation estimates" tabindex="0"><table class="comparison-table"><caption>Regular-season qualification and full playoff path estimates</caption><thead><tr><th scope="col">Team</th><th scope="col">Score mean ± SD</th><th scope="col">Final win equivalents</th><th scope="col">Qualify</th><th scope="col">First-round bye</th><th scope="col">Reach final</th><th scope="col">Champion</th><th scope="col">Qualify given next win</th></tr></thead><tbody>${report.teams.map(team => {
+  results.innerHTML = `<div class="table-wrap" role="region" aria-label="Schedule simulation estimates" tabindex="0"><table class="comparison-table"><caption>Regular-season qualification and full playoff path estimates</caption><thead><tr><th scope="col">Team</th><th scope="col">Score mean ± SD</th><th scope="col">Final win equivalents</th><th scope="col">Qualify</th><th scope="col">First-round bye</th><th scope="col">Reach final</th><th scope="col">Champion</th><th scope="col">Qualify given next win</th></tr></thead><tbody>${report.teams.map(team => {
       const opponent = team.nextOpponentId;
       return `<tr><th scope="row">${escape(team.name)}</th><td>${team.mean.toFixed(1)} ± ${team.deviation.toFixed(1)}</td><td>${team.expectedWinEquivalents.toFixed(2)}</td><td>${percent(team.qualified)}</td><td>${percent(team.bye)}</td><td>${percent(team.finalists)}</td><td>${percent(team.champion)}</td><td>${team.winNext ? `${(team.qualifyWithWin / team.winNext * 100).toFixed(1)}%` : "No sampled wins"}<br><small>vs ${escape(names.get(opponent))}; ${team.winNext} sampled wins</small></td></tr>`;
     }).join("")}</tbody></table></div>
@@ -9893,8 +9920,8 @@ function renderRosterPlanner(refreshChoices = true) {
   container.innerHTML = `<section class="gm-briefing"><div class="draft-eyebrow">${escape(manager.teamName)} / WEEKS ${weeks[0]}-${weeks.at(-1)}${state.activeLeague.isDemo ? " / FICTIONAL DEMO" : ""}</div><h3>${totalGaps} uncovered starter-slot weeks</h3><p>${provisional ? "Provisional coverage: unknown schedules can change these results." : "Bye-aware starter coverage."} ${report.addId ? `Scenario: add ${escape(state.players[report.addId].name)}${report.dropId ? `, drop ${escape(state.players[report.dropId].name)}` : " using a free roster spot"}.` : "Current roster; choose an addition to compare a move."}</p></section>
     <div class="coverage-week-cards" aria-label="Weekly coverage comparison">${summary}</div>
     <section class="comparison-card"><h3>Plan of action</h3><ul class="team-grade-priorities">${priorities.map(text => `<li>${escape(text)}</li>`).join("")}</ul></section>
-    <details class="gm-secondary"><summary>Player-by-player availability</summary><div class="table-wrap" role="region" aria-label="Roster availability by week" tabindex="0"><table class="comparison-table planner-matrix"><caption>Current injury labels are not recovery forecasts</caption><thead><tr><th scope="col">Player / current status</th>${weeks.map(week => `<th scope="col">Week ${week}</th>`).join("")}</tr></thead><tbody>${matrix}</tbody></table></div></details>
-    <details class="gm-secondary"><summary>Coverage method and limitations</summary><p class="comparison-note">Each player can fill only one eligible starter slot per week, including FLEX and superflex. IR, taxi, and picks are excluded. Assignments maximize slot coverage, not player quality or points; equivalent assignments can name different gaps. Known coverage uses scheduled games or explicit imported bye snapshots. Possible coverage also allows unknown schedules. A missing game alone is never called a bye: schedule-derived byes require 17 reciprocal games across Weeks 1-18 and a successful schedule source. A partial/failed source remains unknown. Imported planningByeWeek values are user-supplied, not independently verified.</p><p class="comparison-note">IR, PUP and Suspended players remain excluded without a verified return date. Out and Doubtful apply only to the currently selected week, not automatically to every future week. Questionable players remain eligible with their status shown. No return dates, future points, kickoff locks, roster limits, waiver eligibility, FAAB cost, or transactions are modeled. This is hypothetical planning, not a legal lineup recommendation. Scenarios are not saved and reset when switching rosters/leagues. The window ends at Week 18. ${state.activeLeague.isDemo ? "Demo byes and players are fictional." : escape(state.dataErrors.schedule || "Schedule freshness is shown in the header; provider schedules can change.")}</p></details>`;
+    <details class="gm-secondary"><summary>Player-by-player availability</summary><div class="table-wrap" role="region" aria-label="Roster availability by week" tabindex="0"><table class="comparison-table planner-matrix"><caption>Current injury labels are not recovery forecasts</caption><thead><tr><th scope="col">Player / current status</th>${weeks.map(week => `<th scope="col">Week ${week}</th>`).join("")}</tr></thead><tbody>${matrix}</tbody></table></div></details>`;
+  setPageNote("plannerNotes", `<p class="comparison-note"><strong>Bye-week coverage.</strong> Each player can fill only one eligible starter slot per week, including FLEX and superflex. IR, taxi, and picks are excluded. Assignments maximize slot coverage, not player quality or points; equivalent assignments can name different gaps. Known coverage uses scheduled games or explicit imported bye snapshots. Possible coverage also allows unknown schedules. A missing game alone is never called a bye: schedule-derived byes require 17 reciprocal games across Weeks 1-18 and a successful schedule source. A partial/failed source remains unknown. Imported planningByeWeek values are user-supplied, not independently verified.</p><p class="comparison-note">IR, PUP and Suspended players remain excluded without a verified return date. Out and Doubtful apply only to the currently selected week, not automatically to every future week. Questionable players remain eligible with their status shown. No return dates, future points, kickoff locks, roster limits, waiver eligibility, FAAB cost, or transactions are modeled. This is hypothetical planning, not a legal lineup recommendation. Scenarios are not saved and reset when switching rosters/leagues. The window ends at Week 18. ${state.activeLeague.isDemo ? "Demo byes and players are fictional." : escape(state.dataErrors.schedule || "Schedule freshness is shown in the header; provider schedules can change.")}</p>`);
 }
 
 const teamGradeSeasonCache = new Map();
@@ -10404,7 +10431,8 @@ function renderPlayerCards() {
   const sameWeek = live && Number(state.week) === data.week && !state.dataErrors.projections;
   const manager = state.managers[Number(document.getElementById("teamSelect").value || 0)], owned = new Set((manager?.players || []).map(String));
   const projectionNote = sameWeek ? "" : live ? ` Select week ${data.week} to see projected points and pickups.` : league ? " Connect a live league to see projected points in your scoring and rank your players against available ones." : " Injury updates appear once you connect a league, so check the latest news before you use these.";
-  status.textContent = `${FFOBackfields.describeSource(data)}${projectionNote}${error ? ` Refresh failed: ${error}` : ""}`;
+  status.textContent = `${projectionNote}${error ? ` Refresh failed: ${error}` : ""}`.trim();
+  document.getElementById("cardsSource").textContent = FFOBackfields.describeSource(data);
   // Start with the person's own players once a league is there, unless they picked something else.
   if (sameWeek && manager && !playerCards.hasLeague) { show.value = "FREE"; document.getElementById("cardsSort").value = "week"; team.value = "ROSTER"; }
   show.querySelectorAll('option[value="FREE"], option[value="MINE"]').forEach(option => { option.disabled = !sameWeek || !manager; });

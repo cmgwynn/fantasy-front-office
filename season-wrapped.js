@@ -341,6 +341,7 @@
     buttons.forEach(button => { button.hidden = !team; });
     if (!team) {
       container.innerHTML = "";
+      setPageNote("wrappedNotes", "");
       const errors = leagueRecordsCache.get(key)?.errors || [];
       status.textContent = !league ? "Connect a league to see your season." : loading ? "Adding up your season…" :
         league.provider === "yahoo" ? "Wrapped needs week-by-week scores. Add completedMatchups to your Yahoo JSON file, then import it again." :
@@ -369,8 +370,8 @@
       <section class="wrapped-awards" aria-labelledby="wrappedAwardsTitle">
         <h3 id="wrappedAwardsTitle">League awards</h3>
         <ul>${report.awards.map(award => `<li class="${award.teamIds.includes(team.id) ? "is-mine" : ""}">${awardIcon(award)}<span class="wrapped-award-team"><span class="wrapped-award-title">${escape(award.title)}</span><strong>${escape(awardName(award))}</strong><small>${escape(awardDetail(award))}</small></span><span class="wrapped-award-value">${escape(award.value)}</span></li>`).join("")}</ul>
-      </section>
-      <details class="tool-disclosure"><summary>How this is worked out</summary><p class="comparison-note">Covers ${report.weeks.length} finished regular-season week${report.weeks.length === 1 ? "" : "s"}${over ? "" : " so far"}. Playoff games are not counted. Luck compares your wins with the wins your scores would earn against every other team each week. Bench points compare your lineup with the best legal lineup from everyone on your roster that week, in hindsight. ${league.provider === "sleeper" ? "Pickups count points only in weeks you started the player after adding them. The champion appears once Sleeper records the final." : "MVP, bench, pickup and champion awards need Sleeper data."}</p></details>`;
+      </section>`;
+    setPageNote("wrappedNotes", `<p class="comparison-note">Covers ${report.weeks.length} finished regular-season week${report.weeks.length === 1 ? "" : "s"}${over ? "" : " so far"}. Playoff games are not counted. Luck compares your wins with the wins your scores would earn against every other team each week. Bench points compare your lineup with the best legal lineup from everyone on your roster that week, in hindsight. ${league.provider === "sleeper" ? "Pickups count points only in weeks you started the player after adding them. The champion appears once Sleeper records the final." : "MVP, bench, pickup and champion awards need Sleeper data."}</p>`);
   }
 
   const initials = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("");
