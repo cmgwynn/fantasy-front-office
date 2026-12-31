@@ -159,10 +159,10 @@
     ctx.textAlign = "center";
     ctx.fillStyle = row.rankTone ? toneColor(row.rankTone) : C.muted;
     ctx.font = font(800, 30);
-    ctx.fillText(String(row.rank ?? ""), x + 40, y + ROW_H / 2);
-    avatar(ctx, img, row.initials || initialsOf(row.title), x + 112, y + ROW_H / 2, 28);
-    const valueW = row.bar !== undefined ? 330 : 230;
-    const textX = x + 158, textW = w - (textX - x) - valueW - 16;
+    if (!row.plain) ctx.fillText(String(row.rank ?? ""), x + 40, y + ROW_H / 2);
+    if (!row.plain) avatar(ctx, img, row.initials || initialsOf(row.title), x + 112, y + ROW_H / 2, 28);
+    const valueW = row.bar !== undefined ? 330 : row.plain ? 290 : 230;
+    const textX = x + (row.plain ? 24 : 158), textW = w - (textX - x) - valueW - 16;
     ctx.textAlign = "left";
     ctx.fillStyle = C.text;
     ctx.font = font(750, 30);
@@ -481,7 +481,7 @@
     };
   }
 
-  const BUILDERS = { standings: standingsSpec, power: powerSpec, playoffs: playoffSpec, week: weekSpec };
+  const BUILDERS = { standings: standingsSpec, power: powerSpec, playoffs: playoffSpec, week: weekSpec, wrapped: () => FFOWrapped.teamSpec(), awards: () => FFOWrapped.awardsSpec() };
 
   async function shareFromApp(kind, trigger) {
     if (typeof state === "undefined" || !state.activeLeague || !state.managers?.length) return;

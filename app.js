@@ -65,6 +65,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-draft") {
     ensureWeeklyMatchups().then(() => { if (targetPage.classList.contains("active")) renderDraftRoom(); });
   }
+  if (tabId === "tab-wrapped") FFOWrapped.load();
   if (tabId === "tab-power") ensurePowerTrajectory();
   if (tabId === "tab-bracket") ensurePlayoffForecast();
   if (tabId === "tab-intel") window.FFOGameday?.activate();
@@ -312,6 +313,8 @@ const state = {
 const portfolioState = { rostersByLeague: new Map(), loading: false };
 const gmOutcomeCache = new Map();
 const leagueRecordsCache = new Map();
+// Weekly Sleeper lineups behind the verified results, kept in memory only for Season Wrapped.
+const sleeperWeekRows = new Map();
 let sleeperNflStateCache = { data: null, checkedAt: 0 };
 const playerAlertState = { loaded: false, watchlist: [], events: [], snapshots: {} };
 const DEFAULT_DRAFT_SETTINGS = { type: "redraft", teams: 12, slot: 6, rounds: 15, scoring: "ppr", rosterFormat: "standard", opponentStrategy: "adp", dynastyYears: 3, keeperSlots: 2, keeperYears: 2 };
@@ -925,7 +928,7 @@ var CONTEXT_CONTROLS = {
   "tab-roster": "team week", "tab-opt": "team week", "tab-planner": "team", "tab-waiver": "team week", "tab-trade": "team week",
   "tab-standings": "", "tab-matchup": "team week", "tab-bracket": "",
   "tab-analytics": "week", "tab-weekly-matchups": "team week", "tab-compare": "team week", "tab-sos": "team week",
-  "tab-draft": "", "tab-grades": "team week", "tab-power": "", "tab-records": ""
+  "tab-draft": "", "tab-grades": "team week", "tab-power": "", "tab-records": "", "tab-wrapped": "team"
 };
 var INBOX_SCOPE_KEY = "fantasy-front-office:inbox-scope";
 
@@ -9210,7 +9213,7 @@ async function fetchLeagueRecords(league, teamIds) {
     else if (year === currentYear && nfl.season_type !== "pre") throw new Error("NFL week status is unavailable; completed weeks cannot be verified.");
     const regularEnd = Math.min(18, Math.max(0, (Number(league.playoffWeekStart) || 15) - 1));
     const end = Math.min(completedWeek, regularEnd);
-    const games = [], errors = [], loadedWeeks = [];
+    const games = [], errors = [], loadedWeeks = [], lineups = [];
     for (let start = 1; start <= end; start += 6) {
       await Promise.all(Array.from({ length: Math.min(6, end - start + 1) }, async (_, index) => {
         const week = start + index;
@@ -9222,11 +9225,13 @@ async function fetchLeagueRecords(league, teamIds) {
           if (normalized.some(game => !teamIds.has(game.homeId) || !teamIds.has(game.awayId))) throw new Error(`Week ${week}: unknown roster ID.`);
           games.push(...normalized);
           loadedWeeks.push(week);
+          lineups.push({ week, rows });
         } catch (error) {
           errors.push(`Week ${week}: ${error.message}`);
         }
       }));
     }
+    sleeperWeekRows.set(key, lineups.sort((a, b) => a.week - b.week));
     leagueRecordsCache.set(key, {
       games: FFORecords.validateGames(games), source: "Sleeper completed regular-season matchup scores",
       coverage: `${loadedWeeks.length} of ${end} eligible weeks loaded${loadedWeeks.length ? ` (weeks ${loadedWeeks.sort((a, b) => a - b).join(", ")})` : ""}. Current/future weeks and fantasy playoffs excluded. Provider score corrections may change records.`, errors
@@ -10009,6 +10014,7 @@ function renderAllViews(teamIdx) {
   renderRosterPlanner();
   renderLeagueRecords();
   if (document.getElementById("tab-records")?.classList.contains("active")) loadLeagueRecords();
+  if (document.getElementById("tab-wrapped")?.classList.contains("active")) FFOWrapped.load();
   if (document.getElementById("careerHistoryPanel")?.open) loadCareerHistory();
   saveReloadWorkspace();
   renderSosTab(); renderPlayoffBracketTab(); renderStandingsTab(); renderDraftRoom();
@@ -10323,6 +10329,7 @@ function bindControlEvents() {
     if (document.getElementById("tab-compare")?.classList.contains("active")) renderPlayerComparison();
     if (document.getElementById("tab-grades")?.classList.contains("active")) renderTeamGrades();
     if (document.getElementById("tab-power")?.classList.contains("active")) drawPowerChart();
+    if (document.getElementById("tab-wrapped")?.classList.contains("active")) FFOWrapped.render();
     if (document.getElementById("tab-planner")?.classList.contains("active")) renderRosterPlanner();
   });
   weekSelect?.addEventListener("change", async e => {
@@ -10877,7 +10884,7 @@ const TOOL_DEEP_LINKS = Object.freeze({
   inbox: "tab-inbox", gameday: "tab-intel", connect: "tab-connect", roster: "tab-roster", lineup: "tab-opt", schedule: "tab-planner",
   waivers: "tab-waiver", trade: "tab-trade", standings: "tab-standings", matchup: "tab-matchup", playoffs: "tab-bracket",
   players: "tab-analytics", compare: "tab-compare", sos: "tab-sos", draft: "tab-draft", grades: "tab-grades",
-  power: "tab-power", records: "tab-records"
+  power: "tab-power", records: "tab-records", wrapped: "tab-wrapped"
 });
 
 function applyToolDeepLink() {

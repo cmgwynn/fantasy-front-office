@@ -26,6 +26,19 @@ a league to use roster-based features.
 
 ## Current release
 
+### Season Wrapped
+
+`season-wrapped.js` builds one team's season story and the league awards from the
+same verified regular-season results as Records & Rivalries (`?tool=wrapped`).
+Sleeper adds player, bench, pickup and roster-move facts from weekly lineups and
+transactions, plus the champion once `winners_bracket` records a final winner.
+ESPN and Yahoo files with completedMatchups get only the score-based facts.
+Bench points are a hindsight comparison against everyone on the roster that week,
+including IR and taxi players, using each player's primary position. If any week
+of transactions fails to load, move-based awards are withheld rather than undercounted.
+Before March, the default season is the previous calendar year, so a first
+connection in January loads the season still being played.
+
 Gameday's View matchup rosters and team-name buttons open a versus starter comparison. Both teams remain
 side by side on mobile, with rows paired by roster slot and repeated-slot
 occurrence, not player rank or projection. Unmatched starters and absent
