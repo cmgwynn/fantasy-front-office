@@ -1288,6 +1288,19 @@ Not included: player prop lines (no free source allows a daily refresh of every 
 without a key), and snaps or routes by down (not published free for 2026). Counts are
 labeled as opportunities, and rows under 10 plays are marked.
 
+### Downfield Cards
+
+Players > Downfield Cards (`?tool=downfield`) shows every team's wide receivers and tight
+ends in separate sections, with target and air-yards share, deep and end-zone targets, a
+touchdown chance and separate "to WRs" and "to TEs" matchup ranks. `scripts/downfield-model.js`
+writes `data/downfield.json` in the same scheduled job as the backfield data.
+
+Downfield and Backfield Cards both rank the selected roster's players at each position,
+optionally against that league's free agents, by this week or by the rest of the league's
+season. Add and drop advice is Waiver Planner's own plan (Sleeper only), never a second
+calculation. Role labels (`scripts/role-model.js`) separate lasting work from a one-week
+spike, and the page shows what happened after each label this season.
+
 ### Pickup planner
 
 Waiver Planner opens with "Best pickups this week": up to four add/drop moves for

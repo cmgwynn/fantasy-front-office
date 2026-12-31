@@ -55,7 +55,7 @@ function parseCsv(text, columns) {
 }
 
 const PBP_COLUMNS = ["game_id", "season_type", "week", "posteam", "defteam", "play_type", "down", "ydstogo", "yardline_100",
-  "half_seconds_remaining", "two_point_attempt", "qb_kneel", "sack", "air_yards", "rusher_player_id", "receiver_player_id",
+  "half_seconds_remaining", "two_point_attempt", "qb_kneel", "sack", "air_yards", "rusher_player_id", "receiver_player_id", "passer_player_id",
   "rushing_yards", "receiving_yards", "complete_pass", "rush_touchdown", "pass_touchdown", "lateral_rusher_player_id", "lateral_receiver_player_id"];
 
 // One record per carry or target.
@@ -73,6 +73,7 @@ function toOpportunities(pbp) {
       playerId: carry || target, carry: Boolean(carry), yards: number(carry ? play.rushing_yards : play.receiving_yards) || 0,
       caught: play.complete_pass === "1", touchdown: carry ? play.rush_touchdown === "1" : play.pass_touchdown === "1",
       lateral: Boolean(play.lateral_rusher_player_id || play.lateral_receiver_player_id),
+      air, late, yardline, passerId: play.passer_player_id || null,
       early: down === 1 || down === 2, passing: late && toGo >= 3, short: late && toGo <= 2,
       inside10: yardline <= 10, twoMinute: number(play.half_seconds_remaining) <= 120,
       zone: `${carry ? "r" : air !== null && air >= yardline ? "e" : "t"}${yardline <= 2 ? 2 : yardline <= 5 ? 5 : yardline <= 10 ? 10 : yardline <= 20 ? 20 : 99}`
@@ -82,14 +83,18 @@ function toOpportunities(pbp) {
 }
 
 // Average touchdown rate for a carry, target or end-zone target from that part of the field.
-function touchdownRates(opportunities) {
+// volume (0 to 1) blends each target's rate toward the average target, for players whose field position is mostly noise.
+function touchdownRates(opportunities, volume = 0) {
   const zones = {};
   for (const item of opportunities) {
     const zone = zones[item.zone] ||= { tries: 0, scores: 0 };
     zone.tries++;
     zone.scores += item.touchdown ? 1 : 0;
   }
-  return Object.fromEntries(Object.entries(zones).map(([zone, { tries, scores }]) => [zone, scores / tries]));
+  const targets = opportunities.filter(item => !item.carry);
+  const average = targets.length ? targets.filter(item => item.touchdown).length / targets.length : 0;
+  return Object.fromEntries(Object.entries(zones).map(([zone, { tries, scores }]) =>
+    [zone, zone[0] === "r" ? scores / tries : (1 - volume) * scores / tries + volume * average]));
 }
 
 function impliedTotals(game) {
@@ -153,11 +158,11 @@ function touchdownShares(opportunities, rates, team, backs, active) {
 }
 
 // Replays earlier weeks using only what was known before each one.
-function backtest(opportunities, games, backs, active, firstWeek, lastWeek) {
+function replay(opportunities, games, backs, active, firstWeek, lastWeek, volume = 0) {
   const results = [];
   for (let week = firstWeek; week <= lastWeek; week++) {
     const before = opportunities.filter(item => item.week < week);
-    const rates = touchdownRates(before);
+    const rates = touchdownRates(before, volume);
     const fit = fitTeamTouchdowns(games, before);
     if (!fit) continue;
     for (const game of games.filter(item => Number(item.week) === week)) {
@@ -170,11 +175,15 @@ function backtest(opportunities, games, backs, active, firstWeek, lastWeek) {
         const ids = Object.keys(model.shares).filter(id => active.has(activeKey(id, week, team)));
         for (const id of ids) {
           const chance = touchdownChance(model, id, ids);
-          if (chance !== null) results.push({ chance, scored: played.some(item => item.playerId === id && item.touchdown) });
+          if (chance !== null) results.push({ id, chance, scored: played.some(item => item.playerId === id && item.touchdown) });
         }
       }
     }
   }
+  return results;
+}
+
+function scoreReplay(results, firstWeek, lastWeek) {
   if (!results.length) return null;
   const base = results.filter(item => item.scored).length / results.length;
   const brier = predict => results.reduce((sum, item) => sum + (predict(item) - (item.scored ? 1 : 0)) ** 2, 0) / results.length;
@@ -242,11 +251,18 @@ function pickWeek(games) {
   return weeks.find(week => games.some(game => Number(game.week) === week && game.home_score === "")) ?? weeks.at(-1);
 }
 
-function build({ pbp, games: allGames, roster, weeklyRoster, season, now = new Date(), previous = null }) {
+function gameRow(game, earlier, now) {
+  const lines = impliedTotals(game) ? { spread: number(game.spread_line), total: number(game.total_line) } : null;
+  return { id: game.game_id, date: game.gameday, time: game.gametime, home: teamCode(game.home_team), away: teamCode(game.away_team),
+    indoors: ["dome", "closed"].includes(game.roof) ? true : game.roof === "outdoors" ? false : null,
+    lines, firstLines: earlier?.firstLines || lines, firstSeen: earlier?.firstSeen || (lines ? now.toISOString() : null) };
+}
+
+// The season's games, the week to preview, and every carry and target before it.
+function prepare({ pbp, games: allGames, weeklyRoster, season }) {
   const games = allGames.filter(game => game.season === String(season) && game.game_type === "REG");
   if (!games.length) throw new Error(`No ${season} regular-season schedule found.`);
   const week = pickWeek(games);
-  const backs = new Map(roster.filter(player => ["RB", "FB"].includes(player.position) && player.gsis_id).map(player => [player.gsis_id, player]));
   const active = activeGames(weeklyRoster);
   const every = toOpportunities(pbp);
   const opportunities = every.filter(item => item.week < week);
@@ -256,7 +272,12 @@ function build({ pbp, games: allGames, roster, weeklyRoster, season, now = new D
   const loaded = new Set(opportunities.map(item => item.gameId));
   const missing = games.filter(game => Number(game.week) < week && game.home_score !== "" && !loaded.has(game.game_id)).map(game => game.game_id);
   if (missing.length) throw new Error(`Play-by-play is missing completed games: ${missing.join(", ")}`);
+  return { games, week, active, opportunities, through };
+}
 
+function build({ pbp, games: allGames, roster, weeklyRoster, season, now = new Date(), previous = null }) {
+  const { games, week, active, opportunities, through } = prepare({ pbp, games: allGames, weeklyRoster, season });
+  const backs = new Map(roster.filter(player => ["RB", "FB"].includes(player.position) && player.gsis_id).map(player => [player.gsis_id, player]));
   const rates = touchdownRates(opportunities);
   const fit = fitTeamTouchdowns(games, opportunities);
   const offense = rushing(opportunities, backs, "team"), defense = rushing(opportunities, backs, "defense");
@@ -265,7 +286,6 @@ function build({ pbp, games: allGames, roster, weeklyRoster, season, now = new D
 
   const weekGames = games.filter(game => Number(game.week) === week).map(game => {
     const implied = impliedTotals(game);
-    const lines = implied ? { spread: number(game.spread_line), total: number(game.total_line) } : null;
     const home = teamCode(game.home_team), away = teamCode(game.away_team);
     for (const [side, team, opponent] of [["home", home, away], ["away", away, home]]) {
       const recent = usage(opportunities, backs, team, active);
@@ -278,12 +298,14 @@ function build({ pbp, games: allGames, roster, weeklyRoster, season, now = new D
         teamTouchdowns: round(expectedTeamTouchdowns(fit, implied?.[side])), backShare: round(backShare, 4),
         recentWeeks: recent.weeks, totals: recent.totals, players };
     }
-    return { id: game.game_id, date: game.gameday, time: game.gametime, home, away, indoors: ["dome", "closed"].includes(game.roof) ? true : game.roof === "outdoors" ? false : null,
-      lines, firstLines: earlier.get(game.game_id)?.firstLines || lines, firstSeen: earlier.get(game.game_id)?.firstSeen || (lines ? now.toISOString() : null) };
+    return gameRow(game, earlier.get(game.game_id), now);
   });
+  const { roles, schedule } = require("./role-model.js"); // loaded here because it uses this file's helpers
+  const { players: roleByPlayer, check: roleCheck } = roles({ opportunities, active, people: backs, step: 8, through });
   return { version: 1, season, week, throughWeek: through, generatedAt: now.toISOString(),
     source: "nflverse play-by-play, schedules and rosters (CC BY 4.0)", games: weekGames, teams, offense, defense,
-    backtest: backtest(opportunities, games, backs, active, 6, through) };
+    roles: roleByPlayer, roleCheck: { RB: roleCheck }, schedule: schedule(games, week, teamCode),
+    backtest: scoreReplay(replay(opportunities, games, backs, active, 6, through), 6, through) };
 }
 
-module.exports = { PBP_COLUMNS, SITUATIONS, parseCsv, toOpportunities, touchdownRates, impliedTotals, fitTeamTouchdowns, activeGames, touchdownShares, lineYards, rushing, usage, pickWeek, build };
+module.exports = { PBP_COLUMNS, SITUATIONS, RECENT_GAMES, prepare, gameRow, teamCode, round, number, activeKey, expectedTeamTouchdowns, replay, scoreReplay, parseCsv, toOpportunities, touchdownRates, impliedTotals, fitTeamTouchdowns, activeGames, touchdownShares, lineYards, rushing, usage, pickWeek, build };

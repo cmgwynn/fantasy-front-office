@@ -1,11 +1,12 @@
 // Usage: node scripts/build-backfields.js [season]
-// Downloads free nflverse files and writes data/backfields.json. No keys or packages needed.
+// Downloads free nflverse files and writes data/backfields.json and data/downfield.json. No keys or packages needed.
 const fs = require("node:fs");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const { PBP_COLUMNS, parseCsv, pickWeek, build } = require("./backfield-model.js");
+const downfield = require("./downfield-model.js");
 
-const OUTPUT = path.join(__dirname, "../data/backfields.json");
+const OUTPUT = path.join(__dirname, "../data");
 const RELEASES = "https://github.com/nflverse/nflverse-data/releases/download";
 
 async function download(url) {
@@ -27,10 +28,11 @@ async function main() {
   // The NFL season is named for the year it starts; January and February belong to the previous one.
   const season = Number(process.argv[2]) || (now.getUTCMonth() < 2 ? now.getUTCFullYear() - 1 : now.getUTCFullYear());
   const games = parseCsv(await download("https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv"),
-    ["game_id", "season", "game_type", "week", "gameday", "gametime", "home_team", "away_team", "home_score", "spread_line", "total_line", "roof"]);
+    ["game_id", "season", "game_type", "week", "gameday", "gametime", "home_team", "away_team", "home_score", "spread_line", "total_line", "roof",
+      "home_qb_id", "away_qb_id", "home_qb_name", "away_qb_name"]);
   const schedule = games.filter(game => game.season === String(season) && game.game_type === "REG");
   if (!schedule.length || pickWeek(schedule) === 1) {
-    console.log(`${season} has no completed week yet; keeping the current file.`);
+    console.log(`${season} has no completed week yet; keeping the current files.`);
     return;
   }
   const [pbp, roster, weeklyRoster] = await Promise.all([
@@ -38,17 +40,24 @@ async function main() {
     download(`${RELEASES}/rosters/roster_${season}.csv`),
     download(`${RELEASES}/weekly_rosters/roster_weekly_${season}.csv`)
   ]);
-  const previous = fs.existsSync(OUTPUT) ? JSON.parse(fs.readFileSync(OUTPUT, "utf8")) : null;
-  const result = build({
-    season, now, previous, games,
+  const input = {
+    season, now, games,
     pbp: parseCsv(pbp, PBP_COLUMNS),
     roster: parseCsv(roster, ["gsis_id", "sleeper_id", "full_name", "position", "team", "status"]),
     weeklyRoster: parseCsv(weeklyRoster, ["gsis_id", "game_type", "week", "team", "status"])
+  };
+  // Build both before writing either, so the two pages never describe different weeks.
+  const files = [["backfields.json", build], ["downfield.json", downfield.build]].map(([name, make]) => {
+    const file = path.join(OUTPUT, name);
+    const previous = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+    return [file, make({ ...input, previous })];
   });
-  fs.mkdirSync(path.dirname(OUTPUT), { recursive: true });
-  fs.writeFileSync(OUTPUT, `${JSON.stringify(result)}\n`);
-  console.log(`${result.season} week ${result.week}: ${result.games.length} games, data through week ${result.throughWeek}, ${fs.statSync(OUTPUT).size} bytes`);
-  console.log("Touchdown backtest:", JSON.stringify(result.backtest));
+  fs.mkdirSync(OUTPUT, { recursive: true });
+  for (const [file, result] of files) {
+    fs.writeFileSync(file, `${JSON.stringify(result)}\n`);
+    console.log(`${path.basename(file)}: ${result.season} week ${result.week}, ${result.games.length} games, data through week ${result.throughWeek}, ${fs.statSync(file).size} bytes`);
+    console.log("Touchdown backtest:", JSON.stringify(result.backtest));
+  }
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
