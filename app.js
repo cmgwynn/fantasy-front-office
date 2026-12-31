@@ -2084,6 +2084,7 @@ function recalcAllPlayers() {
 
     const nativeSeason = state.activeLeague?.provider === "espn" && s?.ffoContext === `${getLeagueRecordsKey()}:${state.week}`;
     if (s && (s.gp > 0 || s.gms_active > 0 || s.pts_ppr > 0 || s.pts_std > 0 || s.sack > 0 || nativeSeason)) {
+      m.hasSeasonStats = s.gp > 0 || s.pts_ppr > 0 || s.pts_std > 0 || s.sack > 0 || Boolean(nativeSeason);
       const gp = Math.max(1, s.gp || s.gms_active || 1);
       const points = scoreLeagueStatLine(s, rules, m.position);
       m.seasonScoringIssue = points === null ? "Season stat coverage is incomplete; PPG is a projection-derived estimate." : "";
@@ -2127,6 +2128,7 @@ function recalcAllPlayers() {
       m.epaPerPlay = Number((((ypa - 6.8) * 0.09) + ((m.passTdPerGame - intPg * 1.3) * 0.06)).toFixed(2));
       m.defPlaysPerGame = Number((m.sacksPerGame + m.takeawaysPerGame).toFixed(2));
     } else {
+      m.hasSeasonStats = false; // everything below is an estimate, not something the player did
       const ref = defaultRealisticProj({ ...m, injuryStatus: "Healthy", byeWeek: 0 });
       m.seasonPpg = m.projectedPoints > 0.1 ? m.projectedPoints * (0.91 + (seed % 7) * 0.02) : ref * 0.92;
       m.targetsPerGame = m.position === "RB" ? m.seasonPpg * 0.25 : m.seasonPpg * 0.56;
@@ -5120,14 +5122,8 @@ function updateQueuedFaabBidFromDraft(input) {
   renderWaiversTab();
 }
 
-function getAnalyticsMedian(values) {
-  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
-  if (!sorted.length) return 0;
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
-}
-
-function renderAnalyticsReadout(pool, config) {
+function renderAnalyticsReadout(pool, config, activeCount) {
+  const { metricValue, median, formatMetric } = window.FFOAnalyticsChart;
   const summary = document.getElementById("analyticsValueSummary");
   const insight = document.getElementById("analyticsInsight");
   const poolSummary = document.getElementById("analyticsPoolSummary");
@@ -5137,51 +5133,65 @@ function renderAnalyticsReadout(pool, config) {
     if (poolSummary) poolSummary.textContent = "No active players";
     return;
   }
-  const topProjection = [...pool].sort((a, b) => b.projectedPoints - a.projectedPoints)[0];
-  const topValue = [...pool].sort((a, b) => b.baseValue - a.baseValue)[0];
-  const topVorp = [...pool].sort((a, b) => b.vorpScore - a.vorpScore)[0];
+  const leader = (key, unit = "") => {
+    const top = pool.filter(player => metricValue(player, key) !== null).sort((a, b) => b[key] - a[key])[0];
+    return top ? `${top.name} · ${formatMetric(top[key], key)}${unit}` : "Not available";
+  };
   if (summary) summary.innerHTML = [
     ["Players analyzed", pool.length],
-    ["Top weekly projection", `${topProjection.name} · ${topProjection.projectedPoints.toFixed(1)} pts`],
-    ["Highest model value", `${topValue.name} · ${topValue.baseValue}`],
-    ["Best VORP", `${topVorp.name} · ${topVorp.vorpScore.toFixed(1)}`]
+    ["Top weekly projection", leader("projectedPoints", " pts")],
+    ["Highest model value", leader("baseValue")],
+    ["Best VORP", leader("vorpScore")]
   ].map(([label, value]) => `<div class="analytics-summary-item"><span>${draftEscapeHtml(label)}</span><strong>${draftEscapeHtml(value)}</strong></div>`).join("");
-  if (poolSummary) poolSummary.textContent = `Showing ${pool.length} of ${Object.values(state.players).filter(player => !player.isPick && player.position === pool[0].position && player.isCurrentNfl).length} active ${pool[0].position}s`;
+  if (poolSummary) poolSummary.textContent = `Showing ${pool.length} of ${activeCount} active ${pool[0].position}s`;
+  if (!insight) return;
 
-  const xValues = pool.map(player => Number(player[config.xKey]) || 0);
-  const yValues = pool.map(player => Number(player[config.yKey]) || 0);
-  const medianX = getAnalyticsMedian(xValues), medianY = getAnalyticsMedian(yValues);
-  const aboveBoth = pool.filter(player => Number(player[config.xKey]) >= medianX && Number(player[config.yKey]) >= medianY).length;
-  const relation = config.yKey === "baseValue"
-    ? pool.filter(player => Number(player[config.xKey]) >= medianX && player.baseValue < medianY).sort((a, b) => b.projectedPoints - a.projectedPoints).slice(0, 3)
-    : [];
-  if (insight) {
-    insight.textContent = config.yKey === "baseValue"
-      ? `${aboveBoth} players are above the positional median for both projection and model value. Projection leaders below median model value: ${relation.length ? relation.map(player => player.name).join(", ") : "none in this group"}. Model value is a relative estimate, not a market quote.`
-      : `${aboveBoth} of ${pool.length} players are above the positional median on both ${config.xLbl.toLowerCase()} and ${config.yLbl.toLowerCase()}. Dashed guides mark the median; compare players within this position.`;
+  const plan = window.FFOAnalyticsChart.choosePlot(pool, config);
+  if (plan.mode === "empty") { insight.textContent = "There are no numbers for this view yet."; return; }
+  if (plan.mode === "ranked") {
+    insight.textContent = `There are no numbers for ${plan.missingLabel.toLowerCase()} right now, so there is nothing to compare ${plan.label.toLowerCase()} against. ${plan.rows[0].player.name} leads on ${plan.label.toLowerCase()}.`;
+    return;
+  }
+  const medianX = median(plan.rows.map(row => row.xValue)), medianY = median(plan.rows.map(row => row.yValue));
+  const aboveBoth = plan.rows.filter(row => row.xValue >= medianX && row.yValue >= medianY).length;
+  if (config.yKey === "baseValue") {
+    const undervalued = plan.rows.filter(row => row.xValue >= medianX && row.yValue < medianY).sort((a, b) => b.xValue - a.xValue).slice(0, 3);
+    insight.textContent = `${aboveBoth} players are above the positional median for both projection and model value. Projection leaders below median model value: ${undervalued.length ? undervalued.map(row => row.player.name).join(", ") : "none in this group"}. Model value is a relative estimate, not a market quote.`;
+  } else {
+    insight.textContent = `${aboveBoth} of ${plan.rows.length} players are above the positional median on both ${config.xLbl.toLowerCase()} and ${config.yLbl.toLowerCase()}. Dashed guides mark the median; compare players within this position.`;
   }
 }
 
-function layoutAnalyticsMarkers(points, plot, compact) {
-  const placed = [];
-  return points.map(point => {
-    const radius = compact ? 11 : 14;
-    const fits = (x, y) => x - radius >= plot.l && x + radius <= plot.l + plot.w &&
-      y - radius >= plot.t && y + radius <= plot.t + plot.h &&
-      placed.every(other => Math.hypot(x - other.markerX, y - other.markerY) >= radius + other.radius + 3);
-    let markerX = point.x, markerY = point.y;
-    let found = fits(markerX, markerY);
-    for (let distance = 8; !found && distance <= Math.hypot(plot.w, plot.h); distance += 8) {
-      for (let step = 0; step < 24; step++) {
-        const angle = step * Math.PI / 12;
-        const x = point.x + Math.cos(angle) * distance, y = point.y + Math.sin(angle) * distance;
-        if (fits(x, y)) { markerX = x; markerY = y; found = true; break; }
-      }
-    }
-    const marker = { ...point, markerX, markerY, radius };
-    placed.push(marker);
-    return marker;
-  });
+const analyticsPortraits = new Map();
+function getAnalyticsImage(player) {
+  if (player.position === "DEF") return getTeamLogoImage(player.team);
+  const src = avatarUrl(player);
+  if (!src) return null;
+  if (!analyticsPortraits.has(src)) {
+    const img = new Image();
+    img.onload = scheduleLogoRedraw;
+    img.src = src;
+    analyticsPortraits.set(src, img);
+  }
+  return analyticsPortraits.get(src);
+}
+
+let analyticsMarkers = [];
+function showAnalyticsTip(event) {
+  const tip = document.getElementById("analyticsTip"), canvas = document.getElementById("analyticsCanvasSingle");
+  if (!tip || !canvas) return;
+  const bounds = canvas.getBoundingClientRect();
+  const marker = event && window.FFOAnalyticsChart.markerAt(analyticsMarkers, event.clientX - bounds.left, event.clientY - bounds.top);
+  tip.hidden = !marker;
+  canvas.style.cursor = marker ? "pointer" : "";
+  if (!marker) return;
+  const { metricValue, formatMetric } = window.FFOAnalyticsChart;
+  const { player } = marker;
+  const line = (label, key) => `<span>${draftEscapeHtml(label)} <b>${metricValue(player, key) === null ? "not available" : formatMetric(player[key], key)}</b></span>`;
+  tip.innerHTML = `<strong>${draftEscapeHtml(player.name)}</strong><small>${draftEscapeHtml(`${player.team} · ${player.position} #${player.posRank}`)}</small>${line(marker.config.xLbl, marker.config.xKey)}${line(marker.config.yLbl, marker.config.yKey)}`;
+  tip.style.left = `${Math.min(Math.max(marker.markerX, tip.offsetWidth / 2), bounds.width - tip.offsetWidth / 2)}px`;
+  const above = marker.markerY - marker.radius - 8 - tip.offsetHeight;
+  tip.style.top = `${above >= 0 ? above : marker.markerY + marker.radius + 20}px`;
 }
 
 function drawSingleAnalyticsChart() {
@@ -5192,13 +5202,14 @@ function drawSingleAnalyticsChart() {
   const cfg = cfgs[viewMode] || cfgs[0];
   const resolvedSortProp = rawSortKey === "xKey" ? cfg.xKey : (rawSortKey === "yKey" ? cfg.yKey : rawSortKey);
 
-  const pool = Object.values(state.players)
-    .filter(p => !p.isPick && p.position === pos && p.isCurrentNfl)
+  const activePlayers = window.FFOAnalyticsChart.withoutInactive(Object.values(state.players)
+    .filter(p => !p.isPick && p.position === pos && p.isCurrentNfl));
+  const pool = [...activePlayers]
     .sort((a, b) => (b.seasonPpg * 160 + b.baseValue) - (a.seasonPpg * 160 + a.baseValue))
     .slice(0, 32)
     .sort((a, b) => ((Number(b[resolvedSortProp] || 0) - Number(a[resolvedSortProp] || 0)) * (analyticsSortDir === 1 ? -1 : 1)));
 
-  renderAnalyticsReadout(pool, cfg);
+  renderAnalyticsReadout(pool, cfg, activePlayers.length);
 
   const titleEl = document.getElementById("singleGraphTitle");
   if (titleEl) titleEl.textContent = cfg.title;
@@ -5245,134 +5256,18 @@ function drawSingleAnalyticsChart() {
   }
 
   const canvas = document.getElementById("analyticsCanvasSingle");
-  if (!canvas || !pool.length) return;
+  if (!canvas) return;
   const ctx = canvas.getContext("2d");
   const dpr = window.devicePixelRatio || 1;
-  const W = canvas.clientWidth || 860, H = canvas.clientHeight || 440;
-  canvas.width = W * dpr; canvas.height = H * dpr;
+  const width = canvas.clientWidth || 860, height = canvas.clientHeight || 540;
+  canvas.width = width * dpr; canvas.height = height * dpr;
   ctx.scale(dpr, dpr);
-  ctx.clearRect(0, 0, W, H);
-
-  const xs = pool.map(p => Number(p[cfg.xKey] || 0));
-  const ys = pool.map(p => Number(p[cfg.yKey] || 0));
-  let minX = Math.min(...xs), maxX = Math.max(...xs);
-  let minY = Math.min(...ys), maxY = Math.max(...ys);
-  const padX = Math.max(0.4, (maxX - minX) * 0.12), padY = Math.max(0.4, (maxY - minY) * 0.12);
-  minX -= padX; maxX += padX; minY -= padY; maxY += padY;
-
-  const leftMargin = W < 480 ? 68 : 96;
-  const plot = { l: leftMargin, t: 28, w: Math.max(80, W - leftMargin - 30), h: H - 96 };
-  ctx.strokeStyle = "#222836"; ctx.lineWidth = 1;
-  ctx.font = "600 11px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.fillStyle = "#8E96AA";
-
-  for (let i = 0; i <= 5; i++) {
-    const r = i / 5;
-    const gx = plot.l + r * plot.w, gy = plot.t + (1 - r) * plot.h;
-    ctx.beginPath();
-    ctx.moveTo(gx, plot.t); ctx.lineTo(gx, plot.t + plot.h);
-    ctx.moveTo(plot.l, gy); ctx.lineTo(plot.l + plot.w, gy);
-    ctx.stroke();
-
-    const xVal = minX + r * (maxX - minX), yVal = minY + r * (maxY - minY);
-    ctx.textAlign = "center";
-    ctx.fillText(Math.abs(xVal) >= 100 ? xVal.toFixed(0) : xVal.toFixed(1), gx, plot.t + plot.h + 20);
-    ctx.textAlign = "right";
-    ctx.fillText(Math.abs(yVal) >= 100 ? yVal.toFixed(0) : yVal.toFixed(1), plot.l - 10, gy + 4);
-  }
-
-  ctx.strokeStyle = "#4A5568"; ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(plot.l, plot.t); ctx.lineTo(plot.l, plot.t + plot.h); ctx.lineTo(plot.l + plot.w, plot.t + plot.h);
-  ctx.stroke();
-
-  const medianX = getAnalyticsMedian(xs), medianY = getAnalyticsMedian(ys);
-  const medianPixelX = plot.l + ((medianX - minX) / Math.max(0.001, maxX - minX)) * plot.w;
-  const medianPixelY = plot.t + plot.h - ((medianY - minY) / Math.max(0.001, maxY - minY)) * plot.h;
-  ctx.save();
-  ctx.strokeStyle = "rgba(233,185,95,0.55)"; ctx.lineWidth = 1; ctx.setLineDash([5, 4]);
-  ctx.beginPath();
-  ctx.moveTo(medianPixelX, plot.t); ctx.lineTo(medianPixelX, plot.t + plot.h);
-  ctx.moveTo(plot.l, medianPixelY); ctx.lineTo(plot.l + plot.w, medianPixelY);
-  ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = "#E9B95F"; ctx.font = "600 9px sans-serif"; ctx.textAlign = "right";
-  ctx.fillText("POSITION MEDIAN", plot.l + plot.w, plot.t + 12);
-  ctx.restore();
-
-  ctx.fillStyle = "#64D2FF"; ctx.font = "700 12px -apple-system, BlinkMacSystemFont, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(cfg.xLbl.toUpperCase(), plot.l + plot.w / 2, plot.t + plot.h + 48);
-  ctx.save();
-  ctx.translate(26, plot.t + plot.h / 2); ctx.rotate(-Math.PI / 2);
-  ctx.fillText(cfg.yLbl.toUpperCase(), 0, 0);
-  ctx.restore();
-
-  const chartPoints = layoutAnalyticsMarkers(pool.map((p, rank) => {
-    const xv = Number(p[cfg.xKey] || 0), yv = Number(p[cfg.yKey] || 0);
-    const x = plot.l + ((xv - minX) / Math.max(0.001, maxX - minX)) * plot.w;
-    const y = plot.t + plot.h - ((yv - minY) / Math.max(0.001, maxY - minY)) * plot.h;
-    return { player: p, x, y, rank };
-  }), plot, W < 480);
-  const occupiedLabels = [];
-  const pointBounds = chartPoints.map(({ markerX: x, markerY: y, radius }) => {
-    return {
-      left: x - radius - 2, right: x + radius + 2, top: y - radius - 2, bottom: y + radius + 2
-    };
-  });
-  const labelOrder = chartPoints.filter(point => point.rank < 10).sort((a, b) => {
-    const distance = ({ x, y }) => Math.abs(x - medianPixelX) / Math.max(1, plot.w) + Math.abs(y - medianPixelY) / Math.max(1, plot.h);
-    return distance(b) - distance(a);
-  });
-
-  chartPoints.forEach(({ x, y, markerX, markerY }) => {
-    if (Math.hypot(markerX - x, markerY - y) < 1) return;
-    ctx.strokeStyle = "#A0AAA5"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(markerX, markerY); ctx.stroke();
-    ctx.fillStyle = "#F1F4F2";
-    ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
-  });
-  chartPoints.forEach(({ player, markerX: x, markerY: y, radius }) => {
-    const size = radius * 2;
-    const img = getTeamLogoImage(player.team);
-    if (img?.complete && img.naturalWidth > 0) {
-      ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
-    } else {
-      ctx.fillStyle = "#F1F4F2"; ctx.font = "700 8px -apple-system, sans-serif";
-      ctx.textAlign = "center"; ctx.fillText(player.team.slice(0, 3), x, y + 3);
-    }
-  });
-
-  labelOrder.forEach(({ player: p, markerX: x, markerY: y, radius, rank }) => {
-    const pointIndex = rank;
-    ctx.fillStyle = "#F2F4F8";
-    ctx.font = `700 ${W < 480 ? 9 : 10}px -apple-system, BlinkMacSystemFont, sans-serif`;
-    const surname = p.position === "DEF" ? p.team : playerSurname(p.name);
-    const label = `#${rank + 1} ${surname}`;
-    const width = Math.min(ctx.measureText(label).width, Math.max(50, plot.w * 0.34));
-    const height = 17;
-    const candidates = [
-      { left:x + radius + 4, top:y - height / 2, align:"left" },
-      { left:x - radius - 4 - width, top:y - height / 2, align:"right" },
-      { left:x - width / 2, top:y - height - radius - 4, align:"center" },
-      { left:x - width / 2, top:y + radius + 4, align:"center" }
-    ];
-    const placement = candidates.find(candidate => {
-      const box = { ...candidate, right:candidate.left + width, bottom:candidate.top + height };
-      if (box.left < plot.l || box.right > plot.l + plot.w || box.top < plot.t || box.bottom > plot.t + plot.h) return false;
-      const overlaps = other => box.left < other.right + 3 && box.right + 3 > other.left && box.top < other.bottom + 2 && box.bottom + 2 > other.top;
-      return !occupiedLabels.some(overlaps) && !pointBounds.some((point, index) => index !== pointIndex && overlaps(point));
-    });
-    if (!placement) return;
-    const bounds = { ...placement, right:placement.left + width, bottom:placement.top + height };
-    occupiedLabels.push(bounds);
-    ctx.fillStyle = "rgba(13,16,15,0.92)";
-    ctx.fillRect(bounds.left - 3, bounds.top - 1, width + 6, height + 2);
-    ctx.fillStyle = "#F1F4F2";
-    ctx.textAlign = placement.align;
-    const textX = placement.align === "left" ? bounds.left : placement.align === "right" ? bounds.right : bounds.left + width / 2;
-    ctx.fillText(label, textX, bounds.top + 12, width);
-  });
-  ctx.textAlign = "left";
+  const result = window.FFOAnalyticsChart.draw(ctx, { width, height, pool, config: cfg, imageFor: getAnalyticsImage,
+    nameFor: p => p.position === "DEF" ? p.team : playerSurname(p.name) });
+  analyticsMarkers = result.markers.map(marker => ({ ...marker, config: cfg }));
+  showAnalyticsTip(null);
+  const help = document.getElementById("analyticsChartHelp");
+  if (help) help.textContent = window.FFOAnalyticsChart.describe(result, pos);
 }
 
 // 9. Tab 7, Tab 8 & Tab 9: SOS Heat-Map, Playoff Bracket & Matchup Simulator
@@ -10485,6 +10380,9 @@ function bindControlEvents() {
     ensureWeeklyMatchups();
   });
   document.getElementById("analyticsGraphSelect")?.addEventListener("change", drawSingleAnalyticsChart);
+  const analyticsCanvas = document.getElementById("analyticsCanvasSingle");
+  ["pointermove", "pointerdown"].forEach(type => analyticsCanvas?.addEventListener(type, showAnalyticsTip));
+  analyticsCanvas?.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") showAnalyticsTip(null); });
   document.getElementById("analyticsSortKey")?.addEventListener("change", () => { analyticsSortDir = -1; drawSingleAnalyticsChart(); });
   document.getElementById("toggleAnalyticsFormulaBtn")?.addEventListener("click", () => {
     const el = document.getElementById("analyticsFormulaCard");

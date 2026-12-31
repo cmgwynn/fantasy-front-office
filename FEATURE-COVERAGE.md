@@ -494,10 +494,9 @@ Byes are excluded; missing opponents/evidence or unsupported scoring/positions
 are Unavailable. Preseason current-season evidence may be insufficient. A higher
 0–100 average means easier historical opponents, not guaranteed player output.
 
-Player Analytics draws transparent team logos directly on the chart without
-square background plates. Table team logos (including defense avatars) have no
-background fill, padding or circular clipping. Chart positions, connectors,
-name labels and missing-image team abbreviations are unchanged.
+Player Analytics draws each player's face in a team-colored ring with their name
+underneath, and transparent team logos for defenses. Table team logos (including defense avatars) have no
+background fill, padding or circular clipping.
 
 ### Independent player comparison search
 
@@ -662,11 +661,13 @@ the provider controls to preserve the limited vertical space. On phones, the
 account input and connection button share a bottom-aligned row rather than
 leaving the button on a separate row. Portrait uses 44px input/button targets;
 short landscape aligns provider, account and button on one compact row. Player Analytics
-uses a responsive scatter plot with team logos for every plotted player, with
-labels for the top 10 in the current sort when space permits. Collision-aware
-logo placement uses connectors to retain exact data coordinates, without blue
-marker rings or anonymous lower-ranked dots. Failed images retain team-code
-fallbacks. The sortable table below retains the full plotted-player values.
+uses a responsive scatter plot (`analytics-chart.js`). A face and its name move
+together, only a short way, with a connector to the exact spot; players without
+room (and all but the top 14 on phones) are dots that name themselves on tap or
+hover. Failed photos fall back to initials. Missing projections and estimated
+season numbers are never plotted: when one axis has no data the chart becomes a
+ranking of the other. Players who have neither played nor been projected are
+left out unless an injury explains it. The sortable table below retains the full plotted-player values.
 Desktop/mobile destination order is identical. User-initiated tool changes
 reset the content's scroll position when switching sections, bring an offscreen
 tool's start back into view without animated scrolling, and preserve the
