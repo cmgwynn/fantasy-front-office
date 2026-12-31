@@ -181,3 +181,13 @@ test("no stash where you already have enough better players", () => {
   const players = [...squad(), later(p("te1", "TE", 11), [], 6000), later(p("te2", "TE", 9), [], 4500)].map(player => ({ ...player, future: [] }));
   assert.deepEqual(plan({ slots: [...slots, "TE"], team: team(players), pool: [te], rosterLimit: 8, longTerm: true }).moves, []);
 });
+
+test("the planned lineup leaves coin flips alone, so it matches My Roster", () => {
+  const own = roster().concat({ ...roster().find(player => player.id === "qb"), id: "qb2" });
+  own.find(player => player.id === "qb2").proj += 0.9;
+  const pool = [p("x", "K", 1)], result = plan({ slots, team: team(own), pool, rosterLimit: own.length });
+  assert.equal(result.lineup[0].player.id, "qb");
+  assert.ok(Math.abs(result.after - result.current) < 1e-9);
+  own.find(player => player.id === "qb2").proj += 0.2;
+  assert.equal(plan({ slots, team: team(own), pool, rosterLimit: own.length }).lineup[0].player.id, "qb2");
+});

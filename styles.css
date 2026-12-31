@@ -2438,6 +2438,7 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 .roster-bye { color:var(--bad); }
 .roster-num { font-variant-numeric:tabular-nums; }
 .roster-proj { color:var(--good); font-size:15px; font-weight:800; }
+.roster-proj small { display:block; color:var(--text-muted); font-size:11px; font-weight:600; white-space:nowrap; }
 .roster-inline-game { display:none; }
 .roster-empty td { color:var(--warn); font-weight:700; text-align:left; }
 .roster-waivers { container-type:inline-size; border:1px solid var(--border); border-radius:10px; background:var(--bg-card); }

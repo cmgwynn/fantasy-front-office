@@ -21,7 +21,7 @@
   const SPARE_RANK = 3; // The third-best free agent at a position is who you could still get after a drop.
   const BIG = 1e6;
   const FLEX = { FLEX: ["RB", "WR", "TE"], WRRB_FLEX: ["RB", "WR"], REC_FLEX: ["WR", "TE"], SUPER_FLEX: ["QB", "RB", "WR", "TE"] };
-  const { worthSwitching } = typeof module === "object" && module.exports ? require("./lineup-calls.js") : root.FFOLineupCalls;
+  const { worthSwitching, settle, slotSwap, slotSwapText } = typeof module === "object" && module.exports ? require("./lineup-calls.js") : root.FFOLineupCalls;
   const eligible = (position, slot) => position === slot || Boolean(FLEX[slot]?.includes(position));
   const isOut = player => OUT.has(player.injury);
   const playable = player => !player.locked && !isOut(player) && player.proj > 0;
@@ -48,6 +48,35 @@
   function lockedStarters(team) {
     const byId = new Map(team.roster.map(player => [player.id, player]));
     return Object.fromEntries((team.starters || []).flatMap((id, index) => byId.get(id)?.locked ? [[index, byId.get(id)]] : []));
+  }
+
+  const outOrBye = player => Boolean(player) && !player.locked && (isOut(player) || player.bye);
+  const worth = player => player && (player.locked || !isOut(player)) ? Number(player.proj) || 0 : 0;
+
+  // Pairs each new starter with the player they replace. Same position first, because that reads as a straight swap. The rest pair best with best.
+  function pairSwaps(lineup, starters) {
+    const byWorth = (a, b) => worth(b) - worth(a);
+    const planned = new Set(lineup.map(row => row.player?.id).filter(Boolean)), starting = new Set(starters.map(row => row.player?.id).filter(Boolean));
+    const ins = lineup.filter(row => row.player && !starting.has(row.player.id)).sort((a, b) => byWorth(a.player, b.player));
+    let outs = starters.map(row => row.player).filter(player => player && !planned.has(player.id)).sort(byWorth);
+    const pairs = new Map();
+    ins.forEach(row => {
+      const match = outs.find(player => player.position === row.player.position && worth(player) <= worth(row.player));
+      if (match) { pairs.set(row, match); outs = outs.filter(player => player !== match); }
+    });
+    ins.filter(row => !pairs.has(row)).forEach(row => { if (outs.length) pairs.set(row, outs.shift()); });
+    return { ins, outs, pairs };
+  }
+
+  // The lineup worth setting from these players: the projected best, with coin flips left as they are now.
+  function settledLineup(slots, players, locked, starters, keep = new Set()) {
+    return settle(exclude => bestLineup(slots, players.filter(player => !exclude.includes(player.id)), locked), best => {
+      const { ins, pairs } = pairSwaps(best.filled.map((player, index) => ({ slot: slots[index], player })), starters);
+      return ins.map(row => {
+        const out = pairs.get(row);
+        return { id: row.player.id, forced: keep.has(row.player.id) || !out || outOrBye(out) || !players.some(player => player.id === out.id), worth: Boolean(out) && worthSwitching(worth(row.player) - worth(out), row.player.injury, out.injury) };
+      });
+    });
   }
 
   function unavailableReason(team, pool) {
@@ -222,36 +251,37 @@
       const threat = helps[0] && { add: helps[0].add, gain: helps[0].gain - (helps[1]?.gain || 0) };
       opponentPlan = { total: base.total, threat: threat && threat.gain >= 1 ? threat : null };
     }
+    // What to set: a coin flip between two of your own players is no reason to change, the same rule as My Roster.
+    const starters = slots.map((slot, index) => ({ slot, player: team.roster.find(player => player.id === (team.starters || [])[index]) || null }));
+    const bestSet = settledLineup(slots, active(team.roster), locked, starters);
+    before = settledLineup(slots, active(roster), locked, starters, new Set(moves.map(move => move.add.id)));
     const finalIds = new Set(before.filled.filter(Boolean).map(player => player.id));
     return {
-      issue: "", weeksLeft, winNow, current, best: start.total, after: before.total, moves, singles: singles || [], opponent: opponentPlan,
+      issue: "", weeksLeft, winNow, current, best: bestSet.total, after: before.total, moves, singles: singles || [], opponent: opponentPlan,
       lineup: before.filled.map((player, index) => ({ slot: slots[index], player })),
-      starters: slots.map((slot, index) => ({ slot, player: team.roster.find(player => player.id === (team.starters || [])[index]) || null })),
+      starters, slotSwap: spotSwap(slots, starters, active(team.roster), moves, before),
       questionable: before.filled.filter(player => player && !player.locked && ["Questionable", "Doubtful"].includes(player.injury)),
       unknown: team.roster.filter(player => player.unknown),
       bench: roster.filter(player => !finalIds.has(player.id))
     };
   }
 
+  // Where to put a questionable starter, once the players in the lineup are right.
+  function spotSwap(slots, starters, roster, moves, lineup) {
+    const starting = new Set(starters.map(row => row.player?.id));
+    if (starters.some(row => !row.player || outOrBye(row.player)) || lineup.filled.some(player => player && !starting.has(player.id))) return null;
+    const leaving = new Set(moves.map(move => move.drop?.id));
+    const simple = player => ({ id: player.id, name: player.name, position: player.position, points: Number(player.proj) || 0, status: player.injury, kickoff: player.kickoff || 0, locked: player.locked, out: !playable(player) });
+    return slotSwap({ slots, lineup: starters.map(row => simple(row.player)), bench: roster.filter(player => !starting.has(player.id) && !leaving.has(player.id)).map(simple), eligible });
+  }
+
   // One "do this next" list from a finished plan: every change between the lineup set now and the planned one.
   // Pairs each new starter with the player they replace, so the gains add up to after - current.
   function nextMoves(result, minGain = MIN_GAIN) {
     if (result.issue) return [];
-    const worth = player => player && (player.locked || !isOut(player)) ? Number(player.proj) || 0 : 0;
-    const byWorth = (a, b) => worth(b) - worth(a);
-    const planned = new Set(result.lineup.map(row => row.player?.id).filter(Boolean));
-    const starting = new Set(result.starters.map(row => row.player?.id).filter(Boolean));
-    const ins = result.lineup.filter(row => row.player && !starting.has(row.player.id)).sort((a, b) => byWorth(a.player, b.player));
-    let outs = result.starters.map(row => row.player).filter(player => player && !planned.has(player.id)).sort(byWorth);
-    const pairs = new Map();
-    // Same position first, because that reads as a straight swap. The rest pair best with best.
-    ins.forEach(row => {
-      const match = outs.find(player => player.position === row.player.position && worth(player) <= worth(row.player));
-      if (match) { pairs.set(row, match); outs = outs.filter(player => player !== match); }
-    });
-    ins.filter(row => !pairs.has(row)).forEach(row => { if (outs.length) pairs.set(row, outs.shift()); });
+    const { ins, outs, pairs } = pairSwaps(result.lineup, result.starters);
     const pickups = new Map(result.moves.map(move => [move.add.id, move]));
-    const urgent = player => Boolean(player) && !player.locked && (isOut(player) || player.bye);
+    const urgent = outOrBye;
     const moves = ins.map(row => {
       const out = pairs.get(row) || null;
       const pickup = pickups.get(row.player.id);
@@ -325,7 +355,8 @@
     return {
       id, position, team, name: player.name || (position === "DEF" ? `${id} D/ST` : `Player ${id}`),
       injury: player.injuryStatus === "Healthy" ? "" : player.injuryStatus || "", bye, locked, kickoff: game?.kickoff || 0,
-      proj: game?.state === "post" ? Number(actual) || 0 : bye ? 0 : Math.max(0, scored ?? baseline?.points ?? 0),
+      // A game under way counts its points so far plus the projection for the rest, as Gameday does.
+      proj: game?.state === "post" ? Number(actual) || 0 : bye ? 0 : game?.state === "in" ? (Number(actual) || 0) + Math.max(0, scored ?? baseline?.points ?? 0) * (Number(game.remaining) || 0) : Math.max(0, scored ?? baseline?.points ?? 0),
       estimated: scored === null && Boolean(baseline),
       unknown: !bye && Boolean(stats) && Object.keys(stats).some(key => !/^(?:adp|gp$|gms)/.test(key)) && scored === null && !baseline,
       ppg: seasonPerGame(id, entry, position), role: roleOf(id), rookie: player.exp === 0 && Boolean(player.name) && !NO_LASTING_VALUE.has(position),
@@ -460,9 +491,10 @@
     const threat = opponent?.threat;
     const estimated = result.lineup.some(row => row.player?.estimated) || result.moves.some(move => move.add.estimated);
     return `<article class="pk-league">${head}
-      <p class="pk-total"><b>${fmt(result.current)}</b> now <span aria-hidden="true">→</span><span class="sr-only">to</span> <b class="is-good">${fmt(result.after)}</b> ${result.moves.length ? "with these moves" : "with your best lineup"} <small>${esc(goalText(result))}</small>${opponent ? `<small>${esc(entry.opp?.name || "Opponent")}: ${fmt(opponent.total)} at their best, if questionable players suit up${budget ? ` · ${esc(budget)}` : ""}</small>` : budget ? `<small>${esc(budget)}</small>` : ""}</p>
+      <p class="pk-total"><b>${fmt(result.current)}</b> now <span aria-hidden="true">→</span><span class="sr-only">to</span> <b class="is-good">${fmt(result.after)}</b> ${result.moves.length ? "with these moves" : result.after - result.current < 0.05 ? "with your lineup as it is" : "with your best lineup"} <small>${esc(goalText(result))}</small>${opponent ? `<small>${esc(entry.opp?.name || "Opponent")}: ${fmt(opponent.total)} at their best, if questionable players suit up${budget ? ` · ${esc(budget)}` : ""}</small>` : budget ? `<small>${esc(budget)}</small>` : ""}</p>
       ${lineupGain >= MIN_GAIN ? `<p class="pk-note">+${fmt(lineupGain)} of this comes from starting the right players you already have. The lineup is below.</p>` : ""}
       ${result.moves.length ? `<ol class="pk-moves">${result.moves.map((move, index) => moveCard(move, index, result)).join("")}</ol>` : `<p class="pk-note">${esc(noMoveText(result))}</p>`}
+      ${result.slotSwap ? (text => `<p class="pk-note"><b>${esc(text.title)}</b>${text.when ? ` before ${esc(text.when)}` : ""}. ${esc(text.detail)}</p>`)(slotSwapText(result.slotSwap)) : ""}
       ${result.questionable.length ? `<p class="pk-note is-warn">Questionable starters to recheck before kickoff: ${result.questionable.map(player => `${esc(player.name)} (${esc(kickoffLabel(player))})`).join(", ")}.</p>` : ""}
       ${threat ? `<p class="pk-note">Block option: ${esc(threat.add.name)} is worth ${fmt(threat.gain)} more to your opponent than anyone else available. Take them only if you have a spare spot.</p>` : ""}
       ${result.unknown.length ? `<p class="pk-note is-warn">No usable projection, so never suggested as a drop: ${result.unknown.map(player => esc(player.name)).join(", ")}.</p>` : ""}
@@ -497,7 +529,9 @@
     const checks = all.filter(move => move.kind === "check").map(move => move.player);
     const more = moves.length - limit, gain = sum(moves.map(move => move.gain || 0));
     const pickups = moves.some(move => move.kind === "pickup");
-    return `${moves.length ? `<ol class="next-moves">${moves.slice(0, limit).map(move => { const text = moveText(move); return row(text.title, text.detail, move.gain, move.urgent); }).join("")}</ol>` : '<p class="next-clear">You are set. No pickup adds half a point, and any lineup change is a coin flip at best.</p>'}
+    const swap = result.slotSwap && slotSwapText(result.slotSwap);
+    const swapRow = swap ? row(swap.title, `${swap.when ? `Before ${swap.when}. ` : ""}${swap.detail}`, null, false) : "";
+    return `${moves.length || swapRow ? `<ol class="next-moves">${swapRow}${moves.slice(0, limit).map(move => { const text = moveText(move); return row(text.title, text.detail, move.gain, move.urgent); }).join("")}</ol>` : '<p class="next-clear">You are set. No pickup adds half a point, and any lineup change is a coin flip at best.</p>'}
       ${moves.length && gain >= MIN_GAIN ? `<p class="next-total">All moves together: <b>${fmt(result.current)}</b> to <b>${fmt(result.current + gain)}</b> projected${more > 0 ? `, including ${more} more not shown` : ""}.${pickups ? ` <button type="button" class="link-btn" data-gameday-manage="${esc(entry.key)}" data-gameday-tab="tab-waiver">See all pickups</button>` : ""}</p>` : ""}
       ${checks.length ? `<p class="next-total is-warn">Check before kickoff: ${checks.map(player => `${esc(player.name)} (${esc(player.injury)}${player.kickoff ? `, ${esc(kickoffLabel(player))}` : ""})`).join("; ")}.</p>` : ""}`;
   }

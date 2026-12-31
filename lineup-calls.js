@@ -24,6 +24,53 @@
   // Under a point of edge, the higher projection has won 52% of the time, which is no reason to change a lineup.
   const worthSwitching = (gain, inStatus, outStatus) => edge(gain, inStatus, outStatus) >= 1;
 
+  // The best lineup without coin flips: a bench player only takes a spot with a point of edge or when the starter cannot play.
+  // solve(exclude) returns the best lineup as { slots, filled }, leaving out the ids in exclude. swapsIn(best) lists { id, forced, worth }.
+  function settle(solve, swapsIn) {
+    const exclude = [];
+    for (;;) {
+      const best = solve(exclude), flips = swapsIn(best).filter(swap => !swap.forced && !swap.worth && !exclude.includes(swap.id));
+      if (!flips.length) return best;
+      exclude.push(...flips.map(swap => swap.id));
+    }
+  }
+
+  // Backups for starters who might not play. lineup: players or null by slot, each { id, position, points, status, kickoff, locked, out }.
+  // Moving a questionable starter into a flex spot can let a better bench player take over. Returns the best such swap, or null.
+  function slotSwap({ slots, lineup, bench, eligible }) {
+    const doubt = player => ["Questionable", "Doubtful"].includes(player?.status);
+    const value = player => player ? player.points - (INJURY_COST[player.status] || 0) : 0;
+    const backupFor = (layout, player) => {
+      const early = item => item.locked || Boolean(player.kickoff && item.kickoff && item.kickoff < player.kickoff);
+      const filled = layout.map(item => item && item !== player && early(item) ? item : null), fixed = filled.map(Boolean);
+      const place = (item, seen) => slots.some((slot, index) => {
+        if (fixed[index] || seen.has(index) || !eligible(item.position, slot)) return false;
+        seen.add(index);
+        if (filled[index] && !place(filled[index], seen)) return false;
+        filled[index] = item;
+        return true;
+      });
+      layout.filter(item => item && item !== player && !early(item)).forEach(item => place(item, new Set()));
+      return [...bench].filter(item => !item.out && !early(item) && value(item) > 0).sort((a, b) => value(b) - value(a)).find(item => place(item, new Set())) || null;
+    };
+    const unsure = lineup.filter(player => doubt(player) && !player.locked);
+    const cover = layout => unsure.reduce((total, player) => total + value(backupFor(layout, player)), 0);
+    if (!unsure.length) return null;
+    const now = cover(lineup);
+    let best = null;
+    unsure.forEach(player => lineup.forEach((other, to) => {
+      const from = lineup.indexOf(player);
+      if (!other || other === player || other.locked || slots[from] === slots[to] || !eligible(player.position, slots[to]) || !eligible(other.position, slots[from])) return;
+      const layout = [...lineup];
+      layout[from] = other;
+      layout[to] = player;
+      const gain = cover(layout) - now, times = [player.kickoff, other.kickoff].filter(Boolean), deadline = times.length ? Math.min(...times) : 0;
+      if (gain < 1 || (best && (gain < best.gain - 0.05 || (gain < best.gain + 0.05 && deadline <= best.deadline)))) return;
+      best = { player, other, playerSlot: slots[to], otherSlot: slots[from], gain, deadline, before: backupFor(lineup, player), after: backupFor(layout, player) };
+    }));
+    return best;
+  }
+
   // starters: player or null by slot. solve(overrides) returns the best lineup as { slots, filled }, where overrides can
   // hold players in (require), out (exclude) or in one slot (fixed: slot index to id). blocked says a player cannot be used this week at all.
   function plan({ starters, bench, solve, blocked = () => false, locked = () => false, kickoff = () => 0, replacedBy }) {
@@ -85,11 +132,29 @@
     const starters = slots.map((slot, index) => state.players[manager.starters?.[index]] || null);
     if (roster.length && !roster.some(player => player.projectedPoints > 0)) return { issue: "This week's projections have not loaded, so no lineup can be suggested yet." };
     const starting = new Set(starters.filter(Boolean).map(player => player.id));
-    return plan({
+    const calls = plan({
       starters, bench: roster.filter(player => !starting.has(player.id)), blocked: cannotPlay, locked: isLocked, kickoff,
       solve: ({ require = [], exclude = [], fixed = {} } = {}) => calcOptimalLineup(ids, false, { ...base, lockedSlots: { ...base.lockedSlots, ...fixed },
         requiredPlayerIds: base.requiredPlayerIds.concat(require), excludedPlayerIds: base.excludedPlayerIds.concat(exclude) }),
       replacedBy: (inBest, index) => getOutgoingLineupPlayer(manager, inBest, index)
+    });
+    // Slots are worth arranging once the right players are in them.
+    const simple = player => player && { id: player.id, name: player.name, position: player.position, points: Number(player.projectedPoints) || 0, status: player.injuryStatus, kickoff: kickoff(player), locked: isLocked(player), out: cannotPlay(player) };
+    calls.slotSwap = calls.changes.length || calls.gaps.length ? null
+      : slotSwap({ slots, lineup: starters.map(simple), bench: roster.filter(player => !starting.has(player.id)).map(simple), eligible: isPosEligible });
+    return calls;
+  }
+
+  // The lineup worth setting for any team: the projected best, with coin flips left as the manager has them.
+  function settledLineup(manager, ids, constraints = {}) {
+    const starting = new Set((manager.starters || []).map(String));
+    return settle(exclude => calcOptimalLineup(ids, false, { ...constraints, excludedPlayerIds: [...(constraints.excludedPlayerIds || []), ...exclude] }), best => {
+      const inBest = new Map(best.filled.flatMap((player, index) => player ? [[String(player.id), index]] : []));
+      return best.filled.flatMap((player, index) => {
+        if (!player || starting.has(String(player.id))) return [];
+        const out = getOutgoingLineupPlayer(manager, inBest, index);
+        return [{ id: String(player.id), forced: !out || cannotPlay(out) || !ids.includes(String(out.id)) || Boolean(constraints.excludedPlayerIds?.includes(String(out.id))), worth: Boolean(out) && worthSwitching(player.projectedPoints - out.projectedPoints, player.injuryStatus, out.injuryStatus) }];
+      });
     });
   }
 
@@ -123,6 +188,17 @@
   }
 
   const checkRow = ({ player, backup }) => `<li class="lc-check"><p><b>Check ${esc(player.name)}</b> (${esc(player.injuryStatus)})${kickoff(player) ? ` before ${esc(when(kickoff(player)))}` : ""}. ${backup ? `If out, start <b>${esc(backup.name)}</b>, ${backup.projectedPoints.toFixed(1)} projected.` : "Nobody on your bench can take over, so have a pickup ready."}</p></li>`;
+  const spot = slot => slotName(slot) === "flex" ? "FLEX" : slotName(slot);
+  // One wording for My Roster and GM Inbox.
+  function slotSwapText({ player, other, playerSlot, otherSlot, deadline, before, after }) {
+    return { title: `Swap spots: ${player.name} to ${spot(playerSlot)}, ${other.name} to ${spot(otherSlot)}`,
+      when: deadline ? when(deadline) : "",
+      detail: `If ${player.name} is out, ${after.name} (${after.points.toFixed(1)}) can take over${before ? ` instead of ${before.name} (${before.points.toFixed(1)})` : ". Nobody can right now"}.` };
+  }
+  function slotRow(swap) {
+    const text = slotSwapText(swap);
+    return `<li class="lc-check lc-slot"><p><b>${esc(text.title)}</b>${text.when ? ` before ${esc(text.when)}` : ""}. ${esc(text.detail)} Same points either way.</p></li>`;
+  }
   const gapRow = ({ slot, player }) => `<li>${player ? face(player, "Can't play", "drop") : `<div class="rw-player is-open"><div><small class="is-drop">Empty</small><strong>${esc(slotName(slot))} spot</strong></div></div>`}
       <div class="rw-player is-open"><div><small>Replacement</small><strong>Nobody</strong><small>Look at the waiver suggestions</small></div></div><div class="rw-value"><small class="lc-verdict is-must">Must do</small></div><div class="lc-why"></div></li>`;
 
@@ -139,9 +215,10 @@
     const todo = calls.changes.length + calls.gaps.length;
     const deadline = Math.min(...calls.changes.flatMap(call => [call.player, call.out]).filter(Boolean).map(kickoff).filter(Boolean));
     const provider = todo && !state.activeLeague.isDemo ? getProviderLeagueUrl() : "";
-    const headline = todo ? `<strong class="lc-todo">${todo} change${todo === 1 ? "" : "s"} to make${calls.gain ? ` · +${calls.gain.toFixed(1)} points` : ""}</strong>${Number.isFinite(deadline) ? ` before ${esc(when(deadline))}` : ""}`
+    const swap = calls.slotSwap;
+    const headline = !todo && swap ? `<strong class="lc-todo">Right players, 1 spot swap to make</strong>${swap.deadline ? ` before ${esc(when(swap.deadline))}` : ""}` : todo ? `<strong class="lc-todo">${todo} change${todo === 1 ? "" : "s"} to make${calls.gain ? ` · +${calls.gain.toFixed(1)} points` : ""}</strong>${Number.isFinite(deadline) ? ` before ${esc(when(deadline))}` : ""}`
       : `<strong class="lc-set">✓ Your lineup is set</strong>${calls.checks.length ? `, with ${calls.checks.length} player${calls.checks.length === 1 ? "" : "s"} to check` : ""}`;
-    const rows = [...calls.gaps.map(gapRow), ...calls.changes.map(pairRow), ...calls.checks.map(checkRow)].join("");
+    const rows = [...calls.gaps.map(gapRow), ...calls.changes.map(pairRow), ...(swap ? [slotRow(swap)] : []), ...calls.checks.map(checkRow)].join("");
     return `<div class="rw-head"><h3>Start or sit</h3><span>${headline}${provider ? ` · <a href="${esc(provider)}" target="_blank" rel="noopener">Set it in your league</a>` : ""}</span>${link}</div>
       ${rows ? `<ol class="rw-moves">${rows}</ol>` : ""}
       ${closeCalls(calls, open)}`;
@@ -150,5 +227,5 @@
   // Marks for the roster table, so the change shows on the player's own row too.
   const marks = calls => new Map((calls?.changes || []).flatMap(call => [[call.player.id, "Start"], ...(call.out ? [[call.out.id, "Sit"]] : [])]));
 
-  return { verdict, worthSwitching, plan, forTeam, html, marks };
+  return { verdict, worthSwitching, settle, slotSwap, slotSwapText, settledLineup, plan, forTeam, html, marks };
 });

@@ -203,6 +203,13 @@
     } else unsupported.push(`provider:${provider}`);
     return { entries, unsupported: unique(unsupported) };
   }
+  // Sleeper projects one 50+ yard total, while a league can score 50 to 59 and 60+ apart. Those kicks count at the 50 to 59 value.
+  // Actual stats carry both labels, so this applies only when neither narrower one is there.
+  const longKicks = Object.freeze({ fgm_50_59: ["fgm_50p", "fgm_60p"], fgmiss_50_59: ["fgmiss_50p", "fgmiss_60p"] });
+  function longKickKey(key, stats) {
+    const [total, longer] = own(longKicks, key) ? longKicks[key] : [];
+    return total && !own(stats, key) && !own(stats, longer) && own(stats, total) ? total : key;
+  }
   function scoreStatLine(stats, rules, options = {}) {
     const provider = providerOf(rules, options.provider);
     const { entries, unsupported } = compile(rules, provider);
@@ -214,7 +221,7 @@
     for (const entry of entries) {
       // Exact native ESPN counters take precedence over a cross-provider alias.
       const statKey = entry.statId !== undefined && own(stats, String(entry.statId))
-        ? String(entry.statId) : entry.premium && own(stats, entry.id) ? entry.id : entry.key;
+        ? String(entry.statId) : entry.premium && own(stats, entry.id) ? entry.id : provider === "sleeper" ? longKickKey(entry.key, stats) : entry.key;
       const observed = statKey !== undefined && own(stats, statKey);
       if (position && entry.positions && !entry.positions.includes(position)
         && (entry.premium || !observed)) continue;
