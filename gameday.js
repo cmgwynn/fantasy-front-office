@@ -234,7 +234,7 @@
   function pickupTeam(roster, matchups) {
     const row = (matchups || []).find(item => item.roster_id === roster.roster_id);
     const ids = list => (list || []).map(String);
-    return { players: [...new Set(ids(roster.players))], starters: ids(row?.starters || roster.starters), reserve: ids(roster.reserve), taxi: ids(roster.taxi) };
+    return { rosterId: String(roster.roster_id), players: [...new Set(ids(roster.players))], starters: ids(row?.starters || roster.starters), reserve: ids(roster.reserve), taxi: ids(roster.taxi) };
   }
 
   async function loadSleeperSource(source, ctx) {

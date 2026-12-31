@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { bestLineup, plan } = require("../pickup-planner.js");
+const { bestLineup, plan, nextMoves } = require("../pickup-planner.js");
 
 const p = (id, position, proj, extra = {}) => ({ id, name: id, position, team: "KC", proj, injury: "", bye: false, locked: false, value: proj, ...extra });
 const slots = ["QB", "RB", "WR", "FLEX", "DEF"];
@@ -70,4 +70,25 @@ test("a questionable starter's teammate is kept when another drop is free", () =
     .concat(p("cover", "WR", 5, { team: "DAL", value: 1 }), p("other", "RB", 6, { value: 50 }));
   const result = plan({ slots, team: team(players), pool: [p("x", "WR", 14)], rosterLimit: 8 });
   assert.notEqual(result.moves[0].drop.id, "cover");
+});
+
+test("the next-moves list adds up to the whole plan and folds an injured starter into the pickup", () => {
+  const players = roster().map(player => player.id === "wr1" ? { ...player, injury: "Out" } : player);
+  const result = plan({ slots, team: team(players), pool: [p("wrX", "WR", 13), p("def2", "DEF", 9)], rosterLimit: 6 });
+  const moves = nextMoves(result, 0);
+  assert.ok(Math.abs(moves.reduce((sum, move) => sum + (move.gain || 0), 0) - (result.after - result.current)) < 1e-9);
+  assert.equal(moves[0].player.id, "wrX");
+  assert.equal(moves[0].kind, "pickup");
+  assert.equal(moves[0].out.id, "wr1");
+  assert.equal(moves[0].gain, 13);
+  assert.equal(moves[0].urgent, true);
+});
+
+test("a bench swap, an empty slot, a hopeless starter and a questionable one are each listed", () => {
+  const swap = nextMoves(plan({ slots, team: team(roster(), ["qb", "rb2", "wr2", "wr1", "def"]), pool: [p("x", "K", 1)], rosterLimit: 6 }));
+  assert.deepEqual(swap.map(move => [move.kind, move.player.id, move.out.id, move.gain]), [["swap", "rb1", "wr2", 9]]);
+  const empty = nextMoves(plan({ slots, team: team(roster(), ["qb", "rb1", "wr1", "0", "def"]), pool: [p("x", "K", 1)], rosterLimit: 6 }));
+  assert.deepEqual([empty[0].player.id, empty[0].out], ["rb2", null]);
+  const hurt = roster().map(player => player.id === "def" ? { ...player, injury: "Out" } : player.id === "qb" ? { ...player, injury: "Questionable" } : player);
+  assert.deepEqual(nextMoves(plan({ slots, team: team(hurt), pool: [p("x", "K", 1)], rosterLimit: 6 })).map(move => [move.kind, move.player.id]), [["problem", "def"], ["check", "qb"]]);
 });

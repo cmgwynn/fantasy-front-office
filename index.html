@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1A2421" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Fantasy FO" />
@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-fewer-tools-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-player-cards-2" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -66,6 +66,13 @@
   <a class="skip-to-tool" href="#mainContent">Skip to current tool</a>
   <nav class="sidebar" aria-label="Main navigation">
     <div class="sidebar-heading"><span>Front Office</span><small>Your league, organized.</small></div>
+    <div class="phone-tabs">
+      <button type="button" class="phone-tab" data-phone-tab="tab-inbox"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z"/></svg>Inbox</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-intel"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m5 10V5m6 14v-8m5 8V7"/></svg>Gameday</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-opt"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Lineup</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-waiver"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Pickups</button>
+      <span class="phone-tab phone-tab-all" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>All tools</span>
+    </div>
     <label class="mobile-nav-label" for="mobileTabSelect">VIEW</label>
     <select id="mobileTabSelect" class="mobile-nav-select" aria-label="Navigate to section">
       <option value="tab-inbox">GM Inbox</option>
@@ -85,15 +92,12 @@
       </optgroup>
       <optgroup label="Players">
       <option value="tab-analytics">Player Analytics</option>
-      <option value="tab-weekly-matchups">Weekly Matchups</option>
       <option value="tab-cards">Player Cards</option>
-      <option value="tab-compare">Compare Players</option>
-      <option value="tab-sos">Strength of Schedule</option>
+      <option value="tab-compare">Start/Sit &amp; Matchups</option>
       </optgroup>
       <option value="tab-draft">Draft Room</option>
       <optgroup label="Extras">
-      <option value="tab-grades">Team Grade</option>
-      <option value="tab-power">Power Rankings</option>
+      <option value="tab-power">Power &amp; Grades</option>
       <option value="tab-records">Records &amp; Rivalries</option>
       </optgroup>
       <option value="tab-connect" selected>Connect leagues</option>
@@ -124,18 +128,18 @@
         <summary><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><span>Players<small class="nav-current"></small></span><span class="nav-chevron" aria-hidden="true"></span></summary>
         <div class="nav-group-items">
           <button class="nav-btn" data-tab="tab-analytics">Player Analytics</button>
-          <button class="nav-btn" data-tab="tab-weekly-matchups">Weekly Matchups</button>
+          <button class="nav-btn" hidden data-tab="tab-weekly-matchups">Weekly Matchups</button>
           <button class="nav-btn" data-tab="tab-cards">Player Cards</button>
-          <button class="nav-btn" data-tab="tab-compare">Compare Players</button>
-          <button class="nav-btn" data-tab="tab-sos">Strength of Schedule</button>
+          <button class="nav-btn" data-tab="tab-compare">Start/Sit &amp; Matchups</button>
+          <button class="nav-btn" hidden data-tab="tab-sos">Strength of Schedule</button>
         </div>
       </details>
       <button class="nav-btn nav-direct" data-tab="tab-draft"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L21 7l-4-4L4 16Z M14 6l4 4"/></svg><span>Draft Room</span></button>
       <details class="nav-group" name="sidebar-section">
         <summary><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5Z M9 9h6 M9 13h6"/></svg><span>Extras<small class="nav-current"></small></span><span class="nav-chevron" aria-hidden="true"></span></summary>
         <div class="nav-group-items">
-          <button class="nav-btn" data-tab="tab-grades">Team Grade</button>
-          <button class="nav-btn" data-tab="tab-power">Power Rankings</button>
+          <button class="nav-btn" hidden data-tab="tab-grades">Team Grade</button>
+          <button class="nav-btn" data-tab="tab-power">Power &amp; Grades</button>
           <button class="nav-btn" data-tab="tab-records">Records &amp; Rivalries</button>
         </div>
       </details>
@@ -167,6 +171,7 @@
       <button type="button" class="btn-builder-action" data-review-first-lineup>Review lineup</button>
       <button type="button" class="btn-builder-action" data-dismiss-welcome>Dismiss</button>
     </aside>
+    <div id="toolFamily" class="tool-family" role="group" hidden></div>
     <div id="tab-connect" class="tab-page active">
       <div class="tool-intro">
         <h2>Connect leagues</h2>
@@ -979,6 +984,7 @@
       <div id="gmInboxSummary" class="gm-inbox-summary"></div>
       <div id="gmBriefing" aria-live="polite"></div>
       <section id="gmAllLeagues" class="gm-all" aria-label="All your leagues" hidden></section>
+      <section id="gmNext" class="portfolio-panel next-block" aria-label="Do this next" hidden></section>
       <section id="gmScoreboard" class="portfolio-panel gm-scoreboard" aria-label="Current fantasy matchup and league scoreboard" hidden></section>
       <section class="portfolio-panel gm-queue">
         <div class="draft-panel-heading">
@@ -1013,16 +1019,19 @@
         <div id="gmInboxCompleted" class="gm-inbox-list"></div>
       </details>
     <details id="inboxRecap" class="gm-secondary">
-      <summary>League recap <span>Results worth knowing</span></summary>
+      <summary>Weekly recap <span>The story of the week, ready to share</span></summary>
       <div class="draft-heading">
-        <h3>League recap</h3>
+        <h3>Weekly recap</h3>
         <span id="newsletterLeagueBadge" class="newsletter-league-badge">No league selected</span>
+      </div>
+      <div class="recap-controls">
+        <label>League<select id="newsletterLeagueSelect" aria-label="Recap league"></select></label>
+        <label id="recapWeekLabel" hidden>Week<select id="recapWeekSelect" aria-label="Recap week"></select></label>
       </div>
       <article id="leagueNewsletterContent" class="league-newsletter-content"><p>Connect a league to see its recap.</p></article>
       <details class="gm-secondary">
-      <summary>Share &amp; saved recaps</summary>
+      <summary>Saved recaps</summary>
       <section class="portfolio-panel newsletter-controls-panel">
-        <label>League<select id="newsletterLeagueSelect" aria-label="Newsletter league"></select></label>
         <label>Saved issues<select id="newsletterArchiveSelect" aria-label="Saved newsletter issues"></select></label>
         <div id="newsletterArchiveMeta" class="draft-subtitle">Issues are saved separately for each league.</div>
         <div class="weekly-report-actions">
@@ -1245,29 +1254,30 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-fewer-tools-1"></script>
-<script src="monetization-config.js?v=20261231-fewer-tools-1"></script>
-<script src="data-fetch.js?v=20261231-fewer-tools-1"></script>
-<script src="scoring.js?v=20261231-fewer-tools-1"></script>
-<script src="demo-league.js?v=20261231-fewer-tools-1"></script>
-<script src="league-records.js?v=20261231-fewer-tools-1"></script>
-<script src="season-wrapped.js?v=20261231-fewer-tools-1"></script>
-<script src="workspace-backup.js?v=20261231-fewer-tools-1"></script>
-<script src="playoff-simulator.js?v=20261231-fewer-tools-1"></script>
-<script src="weekly-matchups.js?v=20261231-fewer-tools-1"></script>
-<script src="backfield-cards.js?v=20261231-fewer-tools-1"></script>
-<script src="downfield-cards.js?v=20261231-fewer-tools-1"></script>
-<script src="player-ranks.js?v=20261231-fewer-tools-1"></script>
-<script src="analytics-chart.js?v=20261231-fewer-tools-1"></script>
-<script src="share-cards.js?v=20261231-fewer-tools-1"></script>
-<script src="feedback.js?v=20261231-fewer-tools-1"></script>
-<script src="playoff-push.js?v=20261231-fewer-tools-1"></script>
-<script src="pickup-planner.js?v=20261231-fewer-tools-1"></script>
-<script src="waiver-day.js?v=20261231-fewer-tools-1"></script>
-<script src="league-schedule.js?v=20261231-fewer-tools-1"></script>
-<script src="usage-metrics.js?v=20261231-fewer-tools-1"></script>
-<script src="app.js?v=20261231-fewer-tools-1"></script>
-<script src="release-updates.js?v=20261231-fewer-tools-1"></script>
-<script src="gameday.js?v=20261231-fewer-tools-1"></script>
+<script src="pwa.js?v=20261231-player-cards-2"></script>
+<script src="monetization-config.js?v=20261231-player-cards-2"></script>
+<script src="data-fetch.js?v=20261231-player-cards-2"></script>
+<script src="scoring.js?v=20261231-player-cards-2"></script>
+<script src="demo-league.js?v=20261231-player-cards-2"></script>
+<script src="league-records.js?v=20261231-player-cards-2"></script>
+<script src="weekly-recap.js?v=20261231-player-cards-2"></script>
+<script src="season-wrapped.js?v=20261231-player-cards-2"></script>
+<script src="workspace-backup.js?v=20261231-player-cards-2"></script>
+<script src="playoff-simulator.js?v=20261231-player-cards-2"></script>
+<script src="weekly-matchups.js?v=20261231-player-cards-2"></script>
+<script src="backfield-cards.js?v=20261231-player-cards-2"></script>
+<script src="downfield-cards.js?v=20261231-player-cards-2"></script>
+<script src="player-ranks.js?v=20261231-player-cards-2"></script>
+<script src="analytics-chart.js?v=20261231-player-cards-2"></script>
+<script src="share-cards.js?v=20261231-player-cards-2"></script>
+<script src="feedback.js?v=20261231-player-cards-2"></script>
+<script src="playoff-push.js?v=20261231-player-cards-2"></script>
+<script src="pickup-planner.js?v=20261231-player-cards-2"></script>
+<script src="waiver-day.js?v=20261231-player-cards-2"></script>
+<script src="league-schedule.js?v=20261231-player-cards-2"></script>
+<script src="usage-metrics.js?v=20261231-player-cards-2"></script>
+<script src="app.js?v=20261231-player-cards-2"></script>
+<script src="release-updates.js?v=20261231-player-cards-2"></script>
+<script src="gameday.js?v=20261231-player-cards-2"></script>
 </body>
 </html>

@@ -118,10 +118,42 @@
     return {
       issue: "", current, best: start.total, after: before.total, moves, singles: singles || [], opponent: opponentPlan,
       lineup: before.filled.map((player, index) => ({ slot: slots[index], player })),
+      starters: slots.map((slot, index) => ({ slot, player: team.roster.find(player => player.id === (team.starters || [])[index]) || null })),
       questionable: before.filled.filter(player => player && !player.locked && ["Questionable", "Doubtful"].includes(player.injury)),
       unknown: team.roster.filter(player => player.unknown),
       bench: roster.filter(player => !finalIds.has(player.id))
     };
+  }
+
+  // One "do this next" list from a finished plan: every change between the lineup set now and the planned one.
+  // Pairs each new starter with the player they replace, so the gains add up to after - current.
+  function nextMoves(result, minGain = MIN_GAIN) {
+    if (result.issue) return [];
+    const worth = player => player && (player.locked || !isOut(player)) ? Number(player.proj) || 0 : 0;
+    const byWorth = (a, b) => worth(b) - worth(a);
+    const planned = new Set(result.lineup.map(row => row.player?.id).filter(Boolean));
+    const starting = new Set(result.starters.map(row => row.player?.id).filter(Boolean));
+    const ins = result.lineup.filter(row => row.player && !starting.has(row.player.id)).sort((a, b) => byWorth(a.player, b.player));
+    let outs = result.starters.map(row => row.player).filter(player => player && !planned.has(player.id)).sort(byWorth);
+    const pairs = new Map();
+    // Same position first, because that reads as a straight swap. The rest pair best with best.
+    ins.forEach(row => {
+      const match = outs.find(player => player.position === row.player.position && worth(player) <= worth(row.player));
+      if (match) { pairs.set(row, match); outs = outs.filter(player => player !== match); }
+    });
+    ins.filter(row => !pairs.has(row)).forEach(row => { if (outs.length) pairs.set(row, outs.shift()); });
+    const pickups = new Map(result.moves.map(move => [move.add.id, move]));
+    const urgent = player => Boolean(player) && !player.locked && (isOut(player) || player.bye);
+    const moves = ins.map(row => {
+      const out = pairs.get(row) || null;
+      const pickup = pickups.get(row.player.id);
+      return { kind: pickup ? "pickup" : "swap", player: row.player, slot: row.slot, out, drop: pickup?.drop || null, urgent: !out || urgent(out), gain: worth(row.player) - worth(out) };
+    }).filter(move => move.gain >= minGain);
+    // Starters who will score nothing and have nobody better behind them still need attention.
+    const problems = outs.filter(urgent).map(player => ({ kind: "problem", player, slot: "", out: null, drop: null, urgent: true, gain: null }));
+    const checks = result.lineup.filter(row => row.player && !row.player.locked && ["Questionable", "Doubtful"].includes(row.player.injury) && !moves.some(move => move.player === row.player))
+      .map(row => ({ kind: "check", player: row.player, slot: row.slot, out: null, drop: null, urgent: row.player.injury === "Doubtful", gain: null }));
+    return [...problems, ...moves.sort((a, b) => b.gain - a.gain), ...checks];
   }
 
   // Page part ---------------------------------------------------------------
@@ -196,6 +228,37 @@
     </article>`;
   }
 
+  const outReason = player => player.bye ? "on bye" : player.injury && isOut(player) ? player.injury : `${fmt(player.proj)} proj`;
+  function moveText(move) {
+    const { player, out, drop } = move;
+    const plays = player.kickoff ? ` Plays ${kickoffLabel(player)}.` : "";
+    if (move.kind === "problem") return { title: `Replace ${player.name}`, detail: `${player.position} · ${outReason(player)}. No bench player or free agent projects better.` };
+    const over = out ? `instead of ${out.name} (${outReason(out)})` : `in your empty ${move.slot} slot`;
+    return move.kind === "pickup"
+      ? { title: `Pick up ${player.name}`, detail: `Start them ${over}.${drop && drop !== out ? ` Drop ${drop.name}.` : drop ? ` Drop ${drop.name} to make room.` : " No drop needed."}${player.injury ? ` ${player.injury}.` : ""}${plays}` }
+      : { title: `Start ${player.name}`, detail: `${player.position} · ${over}.${player.injury ? ` ${player.injury}.` : ""}${plays}` };
+  }
+
+  // The first-screen list for one league. alerts covers providers without a pickup plan.
+  function nextMovesHtml(entry, data, alerts = [], limit = 3) {
+    const row = (title, detail, gain, urgent) => `<li class="next-move${urgent ? " is-urgent" : ""}"><div><b>${esc(title)}</b><small>${esc(detail)}</small></div>${gain == null ? "" : `<strong class="pk-gain">+${fmt(gain)}</strong>`}</li>`;
+    if (!entry.pickup) {
+      const rows = alerts.slice(0, limit).map(alert => row(alert.player.empty ? `Fill your ${alert.player.slot} slot` : `${alert.level === "danger" ? "Replace" : "Check"} ${alert.player.name}`, alert.player.empty ? "It is empty." : `${alert.text}.`, null, alert.level === "danger"));
+      return `${rows.length ? `<ol class="next-moves">${rows.join("")}</ol>` : '<p class="next-clear">No injured, idle or missing starters.</p>'}<p class="comparison-note">Pickups with points are only here for Sleeper leagues so far. Open the league for its other advice.</p>`;
+    }
+    if (!data.projections) return '<p class="next-clear" role="status">Working out your best moves…</p>';
+    const result = planLeague(entry, data);
+    if (result.issue) return `<p class="next-clear">${esc(result.issue)}</p>`;
+    const all = nextMoves(result);
+    const moves = all.filter(move => move.kind !== "check");
+    const checks = all.filter(move => move.kind === "check").map(move => move.player);
+    const more = moves.length - limit;
+    const pickups = moves.some(move => move.kind === "pickup");
+    return `${moves.length ? `<ol class="next-moves">${moves.slice(0, limit).map(move => { const text = moveText(move); return row(text.title, text.detail, move.gain, move.urgent); }).join("")}</ol>` : '<p class="next-clear">You are set. No swap or pickup adds half a point.</p>'}
+      ${result.after - result.current >= MIN_GAIN ? `<p class="next-total">All moves together: <b>${fmt(result.current)}</b> to <b>${fmt(result.after)}</b> projected${more > 0 ? `, including ${more} more not shown` : ""}.${pickups ? ` <button type="button" class="link-btn" data-gameday-manage="${esc(entry.key)}" data-gameday-tab="tab-waiver">See all pickups</button>` : ""}</p>` : ""}
+      ${checks.length ? `<p class="next-total is-warn">Check before kickoff: ${checks.map(player => `${esc(player.name)} (${esc(player.injury)}${player.kickoff ? `, ${esc(kickoffLabel(player))}` : ""})`).join("; ")}.</p>` : ""}`;
+  }
+
   let requestedAt = 0;
   function render() {
     const section = document.getElementById("pickupPlanner");
@@ -225,5 +288,5 @@
     document.addEventListener("ffo:gameday-data", () => { if (document.getElementById("tab-waiver")?.classList.contains("active")) render(); });
     document.addEventListener("click", event => { if (event.target.closest?.("[data-pickup-refresh]")) root.FFOGameday?.refresh({ force: true }); });
   }
-  return { bestLineup, plan, planLeague, render };
+  return { bestLineup, plan, planLeague, nextMoves, nextMovesHtml, render };
 });

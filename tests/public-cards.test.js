@@ -15,7 +15,7 @@ function openLink(tool, activeLeague = null) {
     document: { querySelector: () => ({ textContent: "Tool" }) },
     activateTab: id => opened.push(id), ensurePlayerCards: view => loaded.push(view)
   });
-  vm.runInContext(`${source("const PUBLIC_TOOLS", ";")}\n${source("const TOOL_DEEP_LINKS", "});")}\n${source("function applyToolDeepLink", "\n}\n")}\napplyToolDeepLink();`, context);
+  vm.runInContext(`${source("const TOOL_FAMILIES", "];\n")}\n${source("const getViewName", ";\n")}\n${source("function getToolName", "\n}\n")}\n${source("const PUBLIC_TOOLS", ";")}\n${source("const TOOL_DEEP_LINKS", "});")}\n${source("function applyToolDeepLink", "\n}\n")}\napplyToolDeepLink();`, context);
   return { opened, loaded };
 }
 

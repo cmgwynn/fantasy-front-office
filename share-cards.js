@@ -481,7 +481,25 @@
     };
   }
 
-  const BUILDERS = { standings: standingsSpec, power: powerSpec, playoffs: playoffSpec, week: weekSpec, wrapped: () => FFOWrapped.teamSpec(), awards: () => FFOWrapped.awardsSpec() };
+  function recapSpec() {
+    const story = getRecapStory();
+    if (!story) throw new Error("Completed scores have not loaded for this week yet.");
+    const byId = id => state.managers.find(m => String(m.rosterId) === String(id));
+    const label = id => { const m = byId(id); return m ? teamParts(m)[0] : `Team ${id}`; };
+    const side = (id, score, win, tie) => { const m = byId(id); return { title: label(id), subtitle: "", image: m?.ownerAvatar, score: fmt1(score), scoreSub: tie ? "TIE" : win ? "WIN" : "", win: win && !tie, dim: !win && !tie }; };
+    return {
+      eyebrow: `${leagueLabel()} · Week ${story.week} recap`, title: "Weekly Recap", subtitle: story.headline,
+      callouts: [
+        { label: "Top score", value: fmt1(story.top.points), sub: label(story.top.id), tone: "good" },
+        ...(story.closest ? [{ label: "Closest game", value: `${fmt1(story.closest.margin)} pts`, sub: `${label(story.closest.winner)} survived`, tone: "warn" }] : []),
+        ...(story.blowout ? [{ label: "Biggest blowout", value: `${fmt1(story.blowout.margin)} pts`, sub: `${label(story.blowout.winner)} rolled`, tone: "bad" }] : [])
+      ],
+      // The image goes to the whole league, so no team is highlighted.
+      rows: story.games.map(game => ({ kind: "versus", left: side(game.winner, game.high, true, game.tie), right: side(game.loser, game.low, false, game.tie) }))
+    };
+  }
+
+  const BUILDERS = { recap: recapSpec, standings: standingsSpec, power: powerSpec, playoffs: playoffSpec, week: weekSpec, wrapped: () => FFOWrapped.teamSpec(), awards: () => FFOWrapped.awardsSpec() };
 
   async function shareFromApp(kind, trigger) {
     if (typeof state === "undefined" || !state.activeLeague || !state.managers?.length) return;

@@ -7,6 +7,35 @@ const PUBLIC_TOOLS = new Set(["tab-cards"]);
 let connectReturnTab = "";
 
 // 1. Top-Level Tab & Sub-Tab Switcher
+// Tools that share one menu entry. The first is the entry; the rest open from the switch at the top of the page.
+const TOOL_FAMILIES = [
+  { label: "Start/Sit & Matchups", tools: [["tab-compare", "Start or sit", "Compare Players"], ["tab-weekly-matchups", "Best matchups", "Weekly Matchups"], ["tab-sos", "Schedule ahead", "Strength of Schedule"]] },
+  { label: "Power & Grades", tools: [["tab-power", "Power rankings", "Power Rankings"], ["tab-grades", "Team grade", "Team Grade"]] }
+];
+// A shared menu entry has its own name, so the open view is named from here.
+const getViewName = button => TOOL_FAMILIES.flatMap(family => family.tools).find(([id]) => id === button?.dataset?.tab)?.[2] || button?.textContent.trim() || "";
+const getToolFamily = tabId => TOOL_FAMILIES.find(family => family.tools.some(([id]) => id === tabId));
+
+function renderToolFamily(tabId) {
+  const host = document.getElementById("toolFamily");
+  const family = getToolFamily(tabId);
+  document.querySelectorAll(".nav-btn.has-active-view").forEach(button => button.classList.remove("has-active-view"));
+  if (!host) return;
+  host.hidden = !family;
+  if (!family) return;
+  if (family.tools[0][0] !== tabId) document.querySelector(`.nav-btn[data-tab="${family.tools[0][0]}"]`)?.classList.add("has-active-view");
+  host.setAttribute("aria-label", family.label);
+  host.innerHTML = family.tools.map(([id, label]) => `<button type="button" data-family-tool="${id}" aria-pressed="${id === tabId}">${label}</button>`).join("");
+}
+
+document.addEventListener("click", event => {
+  const view = event.target.closest("[data-family-tool]");
+  if (!view) return;
+  const tabId = view.dataset.familyTool;
+  document.querySelector(`.nav-btn[data-tab="${tabId}"]`)?.click();
+  document.querySelector(`[data-family-tool="${tabId}"]`)?.focus({ preventScroll: true });
+});
+
 function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId !== "tab-connect" && (tabId === "tab-intel" || (state.activeLeague && !state.activeLeague.isDemo)) && !window.FFOUsage?.isAllowed()) {
     showConnectedBetaGate();
@@ -35,16 +64,21 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   });
   document.querySelectorAll(".tab-page").forEach(page => page.classList.toggle("active", page.id === tabId));
   const mobileTabSelect = document.getElementById("mobileTabSelect");
-  if (mobileTabSelect) mobileTabSelect.value = tabId;
+  if (mobileTabSelect) mobileTabSelect.value = getToolFamily(tabId)?.tools[0][0] || tabId;
+  renderToolFamily(tabId);
+  document.querySelectorAll("[data-phone-tab]").forEach(button => {
+    if (button.dataset.phoneTab === tabId) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
   document.querySelectorAll(".sidebar .nav-group").forEach(group => {
     const activeButton = group.querySelector(".nav-btn.active");
     group.classList.toggle("has-current", Boolean(activeButton));
-    group.querySelector(".nav-current").textContent = activeButton?.textContent || "";
+    group.querySelector(".nav-current").textContent = getViewName(activeButton);
     group.open = Boolean(activeButton);
   });
   const activeButton = document.querySelector(".nav-btn.active");
   targetPage.setAttribute("tabindex", "-1");
-  targetPage.setAttribute("aria-label", activeButton?.textContent.trim() || "Current tool");
+  targetPage.setAttribute("aria-label", getViewName(activeButton) || "Current tool");
   if (navigate && changed) {
     const content = document.getElementById("mainContent");
     content.scrollTop = 0;
@@ -693,7 +727,11 @@ function updateDynamicSeasonLabels() {
 
 function setStatus(txt) {
   const el = document.getElementById("statusLabel");
-  if (el) el.textContent = txt;
+  if (el) {
+    el.textContent = txt;
+    // Phones hide the line once a league is synced, so it only takes space when there is something to say.
+    el.classList.toggle("is-settled", /^Synced /.test(txt));
+  }
   const result = document.getElementById("connectionResult");
   if (result && (connectionSyncBusy || document.getElementById("tab-connect")?.classList.contains("active"))) result.textContent = txt;
   renderDataFreshness();
@@ -842,7 +880,7 @@ let loadStripDepth = 0;
 let loadSlowTimer = null;
 
 function getToolName(tabId) {
-  return document.querySelector(`.sidebar .nav-btn[data-tab="${tabId}"]`)?.textContent.trim() || "Your tool";
+  return getViewName(document.querySelector(`.sidebar .nav-btn[data-tab="${tabId}"]`)) || "Your tool";
 }
 
 function rememberNavChoice(tabId) {
@@ -853,7 +891,7 @@ function rememberNavChoice(tabId) {
   showSavedDuringSync(false);
   document.querySelectorAll(".nav-btn").forEach(button => button.classList.toggle("is-queued", button.dataset.tab === tabId));
   const select = document.getElementById("mobileTabSelect");
-  if (select) select.value = tabId;
+  if (select) select.value = getToolFamily(tabId)?.tools[0][0] || tabId;
   const note = document.querySelector("#connectionSyncStatus [data-load-next]");
   if (note) note.textContent = `${getToolName(tabId)} opens as soon as your league is ready.`;
 }
@@ -1009,7 +1047,7 @@ function finishConnection() {
   const welcome = document.getElementById("connectionWelcome");
   const manager = state.managers[Number(document.getElementById("teamSelect").value) || 0];
   welcome.hidden = false;
-  welcome.querySelector("[data-connection-welcome]").textContent = `Connected ${state.activeLeague.name}. Selected team: ${manager?.teamName || "choose your team"}. Confirm the Team selector, then review your lineup. Changes are made in your provider, not here.`;
+  welcome.querySelector("[data-connection-welcome]").textContent = `Connected ${state.activeLeague.name}. Your team: ${manager?.teamName || "not found"}. If that's wrong, open the league and change Team. Make lineup changes in your league app, not here.`;
 }
 
 function renderConnectionLayout() {
@@ -1064,6 +1102,7 @@ function renderContextBar() {
   if (!bar) return;
   const tabId = document.querySelector(".tab-page.active")?.id || "tab-inbox";
   const connected = Boolean(state.activeLeague && state.managers.length);
+  document.body.classList.toggle("has-league", connected);
   if (!CONTEXT_CONTROLS) return;
   const controls = tabId in CONTEXT_CONTROLS ? CONTEXT_CONTROLS[tabId] : "team week";
   bar.hidden = !connected || controls === null;
@@ -1084,11 +1123,21 @@ function renderContextBar() {
   }
   const html = pills.join("");
   const host = document.getElementById("ctxLeagues");
-  if (host.dataset.html !== html) { host.innerHTML = html; host.dataset.html = html; }
+  const redrawn = host.dataset.html !== html;
+  if (redrawn) {
+    host.innerHTML = html;
+    host.dataset.html = html;
+  }
   bar.classList.toggle("has-pills", pills.length > 0);
   bar.classList.toggle("is-inbox-all", inboxAll);
   bar.dataset.team = !inboxAll && controls.includes("team") ? "on" : "off";
   bar.dataset.week = !inboxAll && controls.includes("week") ? "on" : "off";
+  // Phones scroll the whole bar sideways, so bring the open league into view beside the week.
+  const current = redrawn && host.querySelector(".active");
+  if (current) {
+    const week = bar.querySelector(".ctx-week-field");
+    bar.scrollLeft += current.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.scrollWidth > bar.clientWidth ? week.offsetWidth : 0) - 18;
+  }
   document.getElementById("tab-inbox")?.classList.toggle("is-all-leagues", inboxAll);
   const allHost = document.getElementById("gmAllLeagues");
   if (allHost) allHost.hidden = !inboxAll;
@@ -1118,6 +1167,34 @@ async function switchContextLeague(button) {
   }
 }
 
+// The planned moves for the open league, when Gameday tracks it as the person's own team. Returns whether the list is showing.
+function renderInboxNextMoves() {
+  const host = document.getElementById("gmNext");
+  if (!host) return false;
+  const gameday = window.FFOGameday;
+  const league = state.activeLeague;
+  host.hidden = true;
+  if (getInboxScope() === "all" || league?.provider !== "sleeper" || league.isDemo || state.workspaceSnapshot || !gameday) return false;
+  if (!gameday.data) { gameday.ensureData(); return false; }
+  const entry = gameday.data.leagues.find(item => item.key === `sleeper:${league.leagueId}`);
+  const manager = state.managers[Number(document.getElementById("teamSelect")?.value || 0)];
+  if (!entry?.pickup) return false;
+  requestNextMoveProjections(gameday);
+  if (!gameday.data.projections || Number(gameday.data.week) !== Number(state.week) || String(entry.pickup.me?.rosterId) !== String(manager?.rosterId)) return false;
+  host.innerHTML = `<h3>Do this next</h3>${window.FFOPickups.nextMovesHtml(entry, gameday.data, [], 5)}`;
+  host.hidden = false;
+  return true;
+}
+
+const PLANNED_MOVE_TYPES = new Set(["Open slot", "Start / sit", "Roster risk", "Bye week", "Waiver"]);
+let nextMovesRequestedAt = 0;
+// A restored view has no projections, so the move list needs one refresh. A failed one waits before trying again.
+function requestNextMoveProjections(gameday) {
+  if (gameday.data.projections || Date.now() - nextMovesRequestedAt < 60000) return;
+  nextMovesRequestedAt = Date.now();
+  gameday.refresh().catch(() => {});
+}
+
 function renderInboxAllLeagues() {
   const host = document.getElementById("gmAllLeagues");
   if (!host || host.hidden) return;
@@ -1131,6 +1208,7 @@ function renderInboxAllLeagues() {
   }
   const leagues = data.leagues.filter(league => !league.hidden);
   const alerts = gameday.buildAlerts(leagues);
+  if (leagues.some(league => league.pickup)) requestNextMoveProjections(gameday);
   const alertCount = key => alerts.filter(alert => alert.leagueKey === key).length;
   const providerLabel = { sleeper: "Sleeper", espn: "ESPN", yahoo: "Yahoo" };
   const fmt = value => value == null ? "--" : Number(value || 0).toFixed(1);
@@ -1145,12 +1223,13 @@ function renderInboxAllLeagues() {
     const pct = league.winPct;
     const tone = pct === null || pct === undefined ? "" : pct >= 60 ? " is-winning" : pct <= 40 ? " is-losing" : " is-close";
     const flags = alertCount(league.key);
-    const side = (team, mine) => team ? `<div class="gm-all-side${mine ? " is-me" : ""}"><span title="${draftEscapeHtml(team.name)}">${draftEscapeHtml(team.name)}</span><b>${fmt(team.points)}</b><small>proj ${fmt(team.projected)}</small></div>` : `<div class="gm-all-side"><span>No opponent</span></div>`;
+    const side = (team, mine) => team ? `<div class="gm-all-side${mine ? " is-me" : ""}"><span title="${draftEscapeHtml(team.name)}">${draftEscapeHtml(team.name)}</span><b>${fmt(team.points)}</b>${team.projected == null ? "" : `<small>proj ${fmt(team.projected)}</small>`}</div>` : `<div class="gm-all-side"><span>No opponent</span></div>`;
     return `<article class="gm-all-card${tone}">
       <header><span class="gd-provider is-${draftEscapeHtml(league.provider)}">${label}</span><strong title="${draftEscapeHtml(league.name)}">${draftEscapeHtml(league.name)}</strong>${flags ? `<span class="gm-all-flags" title="Potential lineup issues">${flags} to review</span>` : `<span class="gm-all-ok">No detected flags</span>`}</header>
       ${standing ? `<p class="gm-all-standing"><b>${gameday.ordinal(standing.rank)}</b> of ${standing.teams || "—"} · ${record}${gap ? ` · <span class="${inField ? "is-in" : "is-out"}">${draftEscapeHtml(gap)}</span>` : ""}</p>` : ""}
       ${league.me ? `<div class="gm-all-score">${side(league.me, true)}<span class="gm-all-vs">vs</span>${side(league.opp, false)}</div>` : ""}
       ${pct === null || pct === undefined ? "" : `<div class="gd-win"><div class="gd-win-bar"><span style="width:${Number(pct).toFixed(1)}%"></span></div><small><b>${Math.round(pct)}%</b> to win</small></div>`}
+      <section class="next-block" aria-label="Do this next in ${draftEscapeHtml(league.name)}"><h4>Do this next</h4>${window.FFOPickups.nextMovesHtml(league, data, alerts.filter(alert => alert.leagueKey === league.key))}</section>
       <footer>${openButton}${/^(sleeper|espn):/.test(league.key) ? `<button type="button" class="btn-builder-action" data-gameday-manage="${draftEscapeHtml(league.key)}">Set lineup</button>` : ""}</footer>
     </article>`;
   };
@@ -1162,14 +1241,20 @@ function renderInboxAllLeagues() {
     : freshness?.loading ? "Refreshing; previous results remain visible."
     : freshness?.restored || !freshness?.checkedAt || Date.now() - freshness.checkedAt >= 15 * 60000 ? "Saved or older league data; refresh Gameday before acting."
     : "League snapshot loaded; confirm moves in your provider.";
-  host.innerHTML = `<p class="comparison-note" role="status">Last loaded ${draftEscapeHtml(checkedAt)} · ${freshnessText}</p>${gameday.renderAlerts(alerts)}
-    <div class="gm-all-grid">${leagues.length ? leagues.map(card).join("") : `<p class="draft-empty">No saved leagues yet. Connect a league and it appears here.</p>`}</div>`;
+  host.innerHTML = `<div class="gm-all-grid">${leagues.length ? leagues.map(card).join("") : `<p class="draft-empty">No saved leagues yet. Connect a league and it appears here.</p>`}</div>
+    <p class="comparison-note" role="status">Last loaded ${draftEscapeHtml(checkedAt)} · ${freshnessText} Points come from this week's projections in each league's scoring. Check whether a pickup is on waivers, because a claim may not clear before kickoff.</p>`;
   document.getElementById("gmInboxContext").textContent = `Week ${data.week} · ${leagues.length} league${leagues.length === 1 ? "" : "s"}${needs ? ` · ${needs} need${needs === 1 ? "s" : ""} attention` : " · no detected lineup flags"}${live ? ` · ${live} game${live === 1 ? "" : "s"} live` : ""}`;
   const portfolio = document.getElementById("gmPortfolioDetails");
   if (portfolio) portfolio.open = true;
 }
 
 document.addEventListener("click", event => {
+  const phoneTab = event.target.closest("[data-phone-tab]");
+  if (phoneTab) {
+    document.querySelector(`.nav-btn[data-tab="${phoneTab.dataset.phoneTab}"]`)?.click();
+    window.scrollTo(0, 0);
+    return;
+  }
   const scope = event.target.closest("[data-ctx-scope]");
   if (scope) {
     setInboxScope("all");
@@ -1184,7 +1269,12 @@ document.addEventListener("click", event => {
 if (document.getElementById("leagueSelect")) new MutationObserver(() => renderContextBar()).observe(document.getElementById("leagueSelect"), { childList: true });
 document.addEventListener("ffo:gameday-data", () => {
   renderConnectionLayout();
-  if (document.getElementById("tab-inbox")?.classList.contains("active")) renderInboxAllLeagues();
+  if (document.getElementById("tab-inbox")?.classList.contains("active")) {
+    renderInboxAllLeagues();
+    // The rest of the inbox leaves out what this list covers, so redraw it when the list appears or goes.
+    const showing = !document.getElementById("gmNext")?.hidden;
+    if (renderInboxNextMoves() !== showing) renderGMInbox();
+  }
   if (document.getElementById("tab-planner")?.classList.contains("active") && Number(document.getElementById("leagueScheduleWeek")?.value) === Number(state.week)) loadLeagueSchedule();
 });
 
@@ -4737,6 +4827,7 @@ function renderOptimizerTotal(players, scores, scorePhase) {
   const observed = players.map(player => getOptimizerPlayerActual(player, scores, scorePhase)).filter(Number.isFinite);
   const actual = observed.reduce((sum, points) => sum + points, 0);
   const complete = players.length > 0 && observed.length === players.length;
+  if (live && !observed.length) return `<b>${projected === null ? "--" : projected.toFixed(1)}</b><span>${baseline ? "Projection estimate · includes provider baselines" : "Projected"}</span><span>No scores yet</span>`;
   return `<b>${projected === null ? "--" : projected.toFixed(1)}</b><span>${baseline ? "Projection estimate · includes provider baselines" : "Projected"}</span><strong class="opt-total-actual">Actual ${observed.length ? actual.toFixed(1) : "--"}${live ? " · so far" : final && complete ? " · final" : ""}</strong>${renderOptimizerDifference(complete ? actual : undefined, projected, live, baseline ? "est" : "proj")}${!complete ? `<span>${scorePhase === "UPCOMING" ? "Not started" : `${observed.length}/${players.length} player scores available; difference pending`}</span>` : ""}`;
 }
 
@@ -4774,7 +4865,7 @@ function renderOptimizerLineupRow(slot, player, scores, scorePhase) {
     <span class="opt-sheet-name"><strong>${draftEscapeHtml(player.name)}</strong><small><img class="team-logo-sm" src="${teamLogoUrl(player.team)}" alt="" onerror="this.remove()" />${draftEscapeHtml(player.position)} · ${draftEscapeHtml(player.team || "FA")}${kickoff.status === "unknown" ? "" : `<span class="optimizer-kickoff-status ${kickoff.status}">${draftEscapeHtml(status)}</span>`}</small></span>
     <span class="opt-sheet-num"${projection.baseline ? ' title="Provider baseline estimate, not verified custom-league scoring"' : ""}><b>${projected === null ? "--" : projected.toFixed(1)}</b><small>${draftEscapeHtml(projection.label)}</small></span>
     <span class="opt-sheet-num ${beat}"><b>${actual}</b><small>${scorePhase === "THIS WEEK" ? "So far" : scorePhase === "FINAL" ? "Final" : "Actual"}</small></span>
-    <span class="opt-sheet-difference">${renderOptimizerDifference(actualPoints, projected, scorePhase === "THIS WEEK", projection.basis)}</span>
+    <span class="opt-sheet-difference">${notStarted && scorePhase !== "FINAL" ? "" : renderOptimizerDifference(actualPoints, projected, scorePhase === "THIS WEEK", projection.basis)}</span>
   </div>`;
 }
 
@@ -6032,12 +6123,64 @@ function buildNewsletterNextWeekWatch(manager) {
     : [`Check ${manager.teamName}'s Week ${nextWeek} byes and injury status before setting the lineup.`];
 }
 
+const leaguePlayoffGames = new Map();
+function getRecapGames(league = state.activeLeague) {
+  const key = getLeagueRecordsKey(league);
+  return [...(leagueRecordsCache.get(key)?.games || []), ...(leaguePlayoffGames.get(key) || [])];
+}
+let recapWeek = { league: "", week: null };
+function getRecapWeek(league, games) {
+  return recapWeek.league === getLeagueRecordsKey(league) && games.some(game => game.week === recapWeek.week) ? recapWeek.week : null;
+}
+
+// The story for the open league: the week picked in the recap, or the latest completed one.
+function getRecapStory() {
+  const league = state.activeLeague;
+  const games = league ? getRecapGames(league) : [];
+  if (!games.length) return null;
+  const managers = new Map(state.managers.map(manager => [String(manager.rosterId), splitTeamLabel(manager)[0]]));
+  const latest = Math.max(...games.map(game => game.week));
+  const week = getRecapWeek(league, games) ?? latest;
+  const showNext = week === latest && Number(state.week) === week + 1 && state.currentMatchupsKey === getCurrentMatchupScoreKey();
+  const selected = state.managers[Number(document.getElementById("teamSelect")?.value || "0")];
+  return window.FFORecap.build({
+    games, week, teamId: selected?.rosterId ?? null, name: id => managers.get(String(id)) || `Team ${id}`,
+    next: showNext ? getNormalizedCurrentMatchups().filter(game => managers.has(String(game.homeId)) && managers.has(String(game.awayId))) : []
+  });
+}
+
+function renderRecapStory(story) {
+  if (!story) return "";
+  const esc = draftEscapeHtml;
+  return `<section class="recap-story"><h4>${esc(story.headline)}</h4><p>${esc(story.lead)}</p>
+    ${story.yours ? `<p class="recap-yours"><b>Your week.</b> ${esc(story.yours)}</p>` : ""}
+    <h5>Scores</h5><ul>${story.games.map(game => `<li>${esc(game.text)}</li>`).join("")}</ul>
+    ${story.stories.length ? `<h5>Storylines</h5>${story.stories.map(item => `<p><b>${esc(item.title)}.</b> ${esc(item.text)}</p>`).join("")}` : ""}
+    ${story.upNext.length ? `<h5>Next up</h5><ul>${story.upNext.map(item => `<li>${esc(item.text)}</li>`).join("")}</ul>` : ""}
+    <div class="recap-share"><button type="button" class="connect-button" data-recap-share-text>Share story</button><button type="button" class="btn-builder-action" data-share-card="recap">Share as image</button></div>
+    <p class="comparison-note" role="status" data-recap-share-status></p></section>`;
+}
+
+document.addEventListener("click", async event => {
+  if (!event.target.closest("[data-recap-share-text]")) return;
+  const story = getRecapStory();
+  if (!story) return;
+  const text = window.FFORecap.toText(story, state.activeLeague.name);
+  const status = document.querySelector("[data-recap-share-status]");
+  try {
+    if (navigator.share) { await navigator.share({ text }); status.textContent = "Shared."; }
+    else { await navigator.clipboard.writeText(text); status.textContent = "Copied. Paste it in your group chat."; }
+  } catch (error) {
+    if (error?.name !== "AbortError") status.textContent = "Sharing was blocked by the browser. Try Share as image.";
+  }
+});
+
 function buildLeagueNewsletterIssue() {
   const league = state.activeLeague;
   if (!league || !state.managers.length) return null;
   const record = leagueRecordsCache.get(getLeagueRecordsKey(league));
-  const completed = record?.games || [];
-  const latestWeek = completed.length ? Math.max(...completed.map(game => game.week)) : null;
+  const completed = getRecapGames(league);
+  const latestWeek = completed.length ? getRecapWeek(league, completed) ?? Math.max(...completed.map(game => game.week)) : null;
   const recent = completed.filter(game => game.week === latestWeek);
   const name = id => state.managers.find(manager => String(manager.rosterId) === String(id))?.teamName || `Team ${id}`;
   const games = recent.map(game => ({ ...game, homeName: name(game.homeId), awayName: name(game.awayId) }));
@@ -6089,7 +6232,7 @@ function renderNewsletterIssue(issue, isSaved = false) {
     return `<li><div><strong>${draftEscapeHtml(game.homeName)}</strong><span>${game.homeScore.toFixed(1)}</span></div><div><strong>${draftEscapeHtml(game.awayName)}</strong><span>${game.awayScore.toFixed(1)}</span></div><small>${issue.recapVersion === 2 ? `Week ${game.week} · Final` : "Archived score; final status unverified"}</small></li>`;
   }).join("") : `<li class="newsletter-empty">Matchups are not available for this week.</li>`;
   const standings = issue.standings.map((team, index) => `<tr><td>${index + 1}</td><td>${draftEscapeHtml(team.teamName)}</td><td>${draftEscapeHtml(team.record)}</td><td>${team.pointsFor.toFixed(1)}</td><td>${team.pointsAgainst.toFixed(1)}</td></tr>`).join("");
-  content.innerHTML = `<p class="comparison-note">${draftEscapeHtml(issue.coverageLabel || "Legacy archive · final status unverified")}${isSaved ? " · archived" : ""}</p><section class="newsletter-brief"><ul>${issue.summary.slice(0, 3).map(line => `<li>${draftEscapeHtml(line)}</li>`).join("")}</ul></section><p class="comparison-note">${draftEscapeHtml(new Date(issue.generatedAt).toLocaleString())}</p><details class="gm-secondary"><summary>Scores, standings &amp; source</summary><p class="comparison-note">${draftEscapeHtml(issue.source || "Archived legacy issue; final scores were not verified.")}</p><ol class="newsletter-games">${games}</ol><p class="comparison-note">Loaded standings, ordered by wins then points for; provider tiebreakers may differ.</p><div class="table-wrap"><table class="newsletter-standings"><thead><tr><th>#</th><th>Team</th><th>Record</th><th>PF</th><th>PA</th></tr></thead><tbody>${standings}</tbody></table></div></details>`;
+  content.innerHTML = `<p class="comparison-note">${draftEscapeHtml(issue.coverageLabel || "Legacy archive · final status unverified")}${isSaved ? " · archived" : ""}</p>${isSaved ? "" : renderRecapStory(getRecapStory())}<section class="newsletter-brief"${!isSaved && getRecapStory() ? " hidden" : ""}><ul>${issue.summary.slice(0, 3).map(line => `<li>${draftEscapeHtml(line)}</li>`).join("")}</ul></section><details class="gm-secondary"><summary>Scores, standings &amp; source</summary><p class="comparison-note">${draftEscapeHtml(issue.source || "Archived legacy issue; final scores were not verified.")}</p><ol class="newsletter-games">${games}</ol><p class="comparison-note">Loaded standings, ordered by wins then points for; provider tiebreakers may differ.</p><div class="table-wrap"><table class="newsletter-standings"><thead><tr><th>#</th><th>Team</th><th>Record</th><th>PF</th><th>PA</th></tr></thead><tbody>${standings}</tbody></table></div></details>`;
   if (status) status.textContent = isSaved ? `Viewing archived Week ${issue.week} · ${issue.season}.` : "Current recap. Save to keep a copy; update after syncing your league.";
 }
 
@@ -6111,6 +6254,12 @@ function renderLeagueNewsletter() {
   const activeIndex = state.leagues.indexOf(state.activeLeague);
   leagueSelect.value = previousLeague === String(activeIndex) ? previousLeague : String(activeIndex);
   if (badge) badge.textContent = state.activeLeague.name;
+  const weekSelect = document.getElementById("recapWeekSelect");
+  const recapGames = getRecapGames();
+  const recapWeeks = window.FFORecap.weeks(recapGames);
+  document.getElementById("recapWeekLabel").hidden = recapWeeks.length < 2;
+  weekSelect.innerHTML = recapWeeks.map(week => `<option value="${week}">Week ${week}</option>`).join("");
+  if (recapWeeks.length) weekSelect.value = String(getRecapWeek(state.activeLeague, recapGames) ?? recapWeeks[0]);
   const archive = getNewsletterArchive();
   const leagueKey = getNewsletterLeagueKey();
   const savedIssues = Object.values(archive[leagueKey] || {}).sort((a, b) => (Number(b.week) - Number(a.week)) || String(b.generatedAt).localeCompare(String(a.generatedAt)));
@@ -7015,7 +7164,10 @@ async function renderGMInbox(forceRefresh = false) {
   await reconcileGmAdviceOutcomes(nflState, forceRefresh);
   if (version !== gmInboxRenderVersion) return;
   const adviceSnapshots = readGmAdviceSnapshots();
-  const allRecommendations = weeklyRecommendations;
+  // Lineup and pickup advice comes from the planned list when it is showing, so the two never disagree.
+  const planned = renderInboxNextMoves();
+  document.querySelector(".gm-queue h3").textContent = planned ? "Other moves" : "Recommended moves";
+  const allRecommendations = planned ? weeklyRecommendations.filter(item => !PLANNED_MOVE_TYPES.has(item.type)) : weeklyRecommendations;
   const feedback = readGmFeedback();
   const leagueKey = getNewsletterLeagueKey();
   const isClosed = item => {
@@ -7023,6 +7175,7 @@ async function renderGMInbox(forceRefresh = false) {
     return isGmRecommendationClosed(record);
   };
   const activeRecommendations = allRecommendations.filter(item => !isClosed(item));
+  document.querySelector(".gm-queue").hidden = planned && !activeRecommendations.length;
   const closedRecommendations = allRecommendations.filter(isClosed);
   const inboxFilter = document.getElementById("gmInboxFilter")?.value || "all";
   const { matching, visible: visibleRecommendations } = selectGmInboxActions(activeRecommendations, inboxFilter, gmInboxExpanded);
@@ -9279,7 +9432,7 @@ function loadLeagueRecords() {
   const key = getLeagueRecordsKey(league);
   if (leagueRecordsLoads.has(key)) return leagueRecordsLoads.get(key);
   const teamIds = new Set(state.managers.map(manager => String(manager.rosterId)));
-  const pending = fetchLeagueRecords(league, teamIds).finally(() => {
+  const pending = fetchLeagueRecords(league, teamIds, { playoffs: true }).finally(() => {
     leagueRecordsLoads.delete(key);
     if (getLeagueRecordsKey() === key) renderLeagueRecords();
   });
@@ -9288,7 +9441,7 @@ function loadLeagueRecords() {
   return pending;
 }
 
-async function fetchLeagueRecords(league, teamIds) {
+async function fetchLeagueRecords(league, teamIds, { playoffs: includePlayoffs = false } = {}) {
   const key = getLeagueRecordsKey(league);
   try {
     if (league.provider === "espn") {
@@ -9331,6 +9484,16 @@ async function fetchLeagueRecords(league, teamIds) {
         }
       }));
     }
+    // Records stay regular season only. The weekly recap also covers completed playoff weeks.
+    const playoffs = [];
+    await Promise.all(Array.from({ length: includePlayoffs ? Math.max(0, completedWeek - regularEnd) : 0 }, async (_, index) => {
+      const week = regularEnd + 1 + index;
+      try {
+        const rows = await fetchJson(`https://api.sleeper.app/v1/league/${league.leagueId}/matchups/${week}`);
+        playoffs.push(...FFORecords.normalizeSleeperWeek(rows, week).filter(game => teamIds.has(game.homeId) && teamIds.has(game.awayId) && game.homeScore + game.awayScore > 0));
+      } catch { /* The recap keeps the weeks that did load. */ }
+    }));
+    if (includePlayoffs) leaguePlayoffGames.set(key, playoffs);
     sleeperWeekRows.set(key, lineups.sort((a, b) => a.week - b.week));
     leagueRecordsCache.set(key, {
       games: FFORecords.validateGames(games), source: "Sleeper completed regular-season matchup scores",
@@ -10535,6 +10698,11 @@ function bindControlEvents() {
     leagueSelect.dispatchEvent(new Event("change", { bubbles: true }));
   });
   document.getElementById("newsletterArchiveSelect")?.addEventListener("change", renderLeagueNewsletter);
+  document.getElementById("recapWeekSelect")?.addEventListener("change", event => {
+    recapWeek = { league: getLeagueRecordsKey(), week: Number(event.target.value) };
+    document.getElementById("newsletterArchiveSelect").value = "current";
+    renderLeagueNewsletter();
+  });
   document.getElementById("inboxRecap")?.addEventListener("toggle", async event => {
     if (!event.currentTarget.open) return;
     renderLeagueNewsletter();
@@ -11203,11 +11371,20 @@ const TOOL_DEEP_LINKS = Object.freeze({
 });
 
 function applyToolDeepLink() {
+  if (new URLSearchParams(location.search).get("tool") === "recap" && state.activeLeague) {
+    if (activateTab("tab-newsletter")) {
+      renderGMInbox();
+      Promise.all([loadLeagueRecords(), window.FFOGameday?.ensureData()]).then(() => setTimeout(() => {
+        if (document.getElementById("tab-inbox").classList.contains("active")) document.getElementById("inboxRecap").scrollIntoView();
+      }, 300));
+    }
+    return;
+  }
   const tool = new URLSearchParams(location.search).get("tool"), tabId = TOOL_DEEP_LINKS[tool];
   if (!tabId || !document.querySelector(`.nav-btn[data-tab="${tabId}"]`)) return;
   if (!state.activeLeague && tabId !== "tab-connect" && !PUBLIC_TOOLS.has(tabId)) {
     activateTab("tab-connect");
-    const name = document.querySelector(`.nav-btn[data-tab="${tabId}"]`).textContent.trim();
+    const name = getToolName(tabId);
     setStatus(`Connect a league to open ${name}. We will take you there after syncing.`);
     return;
   }
