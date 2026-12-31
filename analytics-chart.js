@@ -119,7 +119,7 @@
     if (loaded) {
       ctx.clip();
       const { naturalWidth: width, naturalHeight: height } = image;
-      const side = Math.min(width, height);
+      const side = Math.min(width, height) * (width > height ? 0.84 : 1); // wide headshots leave room around the face
       ctx.drawImage(image, (width - side) / 2, 0, side, side, x - radius, y - radius, radius * 2, radius * 2);
     } else {
       ctx.fillStyle = INK; ctx.textAlign = "center"; ctx.font = `700 ${Math.round(radius * 0.7)}px ${FONT}`;
@@ -196,7 +196,7 @@
     const labelFont = `600 ${compact ? 11 : 12}px ${FONT}`;
     ctx.font = labelFont;
     const markers = layoutMarkers(plan.rows.map(row => ({ ...row, x: toX(row.xValue), y: toY(row.yValue), label: nameFor(row.player), labelWidth: ctx.measureText(nameFor(row.player)).width })),
-      plot, { radius: compact ? 14 : 17, maxShift: compact ? 36 : 64, limit: compact ? 14 : Infinity });
+      plot, { radius: compact ? 15 : 20, maxShift: compact ? 36 : 64, limit: compact ? 14 : Infinity });
 
     const displaced = markers.filter(marker => Math.hypot(marker.markerX - marker.x, marker.markerY - marker.y) >= 1);
     displaced.forEach(marker => {

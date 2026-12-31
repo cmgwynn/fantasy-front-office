@@ -130,7 +130,7 @@
         const logoBackdrops = [];
         try {
           analyticsContext.fillRect = function(x, y, width, height) {
-            if (width === height && [28, 34].includes(width)) logoBackdrops.push({ x, y, width });
+            if (width === height && [30, 40].includes(width)) logoBackdrops.push({ x, y, width });
             return originalFillRect.call(this, x, y, width, height);
           };
           drawSingleAnalyticsChart();
