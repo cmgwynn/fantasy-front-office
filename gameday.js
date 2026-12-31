@@ -92,6 +92,9 @@
     return true;
   }
 
+  // Sleeper lets its network hand out rosters up to ten minutes old. A changing address gets the current one, at most once a minute.
+  const freshUrl = url => `${url}?t=${Math.floor(Date.now() / REFRESH_MS)}`;
+
   async function cached(key, ttl, loader) {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < ttl) return hit.value;
@@ -254,9 +257,9 @@
       if (ctx.hidden.has(key)) return { ...base, hidden: true };
       try {
         const [rosters, users, matchups] = await Promise.all([
-          cached(`sl-rosters:${league.league_id}`, STALE_MS, () => fetchJson(`https://api.sleeper.app/v1/league/${league.league_id}/rosters`)),
+          cached(`sl-rosters:${league.league_id}`, REFRESH_MS, () => fetchJson(freshUrl(`https://api.sleeper.app/v1/league/${league.league_id}/rosters`))),
           cached(`sl-users:${league.league_id}`, STALE_MS, () => fetchJson(`https://api.sleeper.app/v1/league/${league.league_id}/users`)),
-          fetchJson(`https://api.sleeper.app/v1/league/${league.league_id}/matchups/${ctx.week}`)
+          fetchJson(freshUrl(`https://api.sleeper.app/v1/league/${league.league_id}/matchups/${ctx.week}`))
         ]);
         const usersById = new Map((users || []).map(user => [String(user.user_id), user]));
         const mine = (rosters || []).find(roster => String(roster.owner_id) === String(source.userId) || (roster.co_owners || []).map(String).includes(String(source.userId)));
