@@ -16,7 +16,7 @@ function runtime() {
   const context = vm.createContext({
     state, console: { warn: (...args) => warnings.push(args) },
     tradeHistoryRequest: 0, tradeHistoryStatus: {}, tradeIdeasCache: { key: "", offers: [] },
-    isTradeDatabaseOpen: () => false, scheduleTradeDatabaseRender() {}, renderTradeDatabase() {}, renderTradeFinder() {},
+    isTradeDatabaseOpen: () => false, scheduleTradeDatabaseRender() {}, renderTradeDatabase() {}, scheduleTradeFinderRender() {},
     fetchJson: async () => [],
     getScoringDecisionIssue: () => "",
     isPickTradingAllowedInLeague: () => state.activeLeague.leagueType !== 0,
