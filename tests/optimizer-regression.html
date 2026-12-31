@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20261231-short-menu-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20261231-short-menu-2&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       const results = [];
@@ -1764,8 +1764,11 @@
           const previousGameday = gdApi.data;
           gdApi.data = { season: 2026, week: 9, checkedAt: Date.now(), scoreboard: gdBoard, leagues: gdLeagues };
           document.body.append(gdView);
-          check("Gameday has a visible View matchup rosters action, not only clickable team names",
-            [...gdView.querySelectorAll("[data-gameday-lineup]")].some(button => button.textContent === "View matchup rosters" && button.getAttribute("aria-haspopup") === "dialog"));
+          check("Gameday has a visible Matchup details action, not only clickable team names",
+            [...gdView.querySelectorAll("[data-gameday-lineup]")].some(button => button.textContent === "Matchup details" && button.getAttribute("aria-haspopup") === "dialog"));
+          check("Gameday cards show both starting lineups side by side without opening anything",
+            [...gdView.querySelectorAll('.gd-card[data-gd-key="sleeper:1"] .gd-duel-row')].length > 0 &&
+            [...gdView.querySelectorAll(".gd-duel-row")].every(row => row.querySelectorAll(".gd-duel-cell").length === 2) && !gdView.querySelector(".gd-opp"));
           gdView.querySelector('[data-gameday-lineup="sleeper:1"][data-lineup-side="opp"]').click();
           const lineupDialog = document.querySelector(".gd-lineup-dialog");
           check("Clicking an opponent team name opens both starting lineups and focuses the selected team",
