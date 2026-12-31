@@ -64,14 +64,16 @@
     }, 0);
 
     const options = (roster, before, candidates) => {
+      const shaky = before.filled.filter(player => player && !player.locked && ["Questionable", "Doubtful"].includes(player.injury));
+      const covers = drop => Number(Boolean(drop) && shaky.some(player => player.id !== drop.id && player.team === drop.team && player.position === drop.position));
       const open = active(roster).length < rosterLimit;
       const drops = open ? [null] : active(roster).filter(player => !player.locked && !player.unknown && !player.added);
       return candidates.map(add => {
         const tries = drops.map(drop => ({ add, drop, after: lineup(roster.filter(player => player !== drop).concat(add)) }));
         const top = Math.max(...tries.map(item => item.after.total));
-        // Among drops that cost nothing this week, let go of the least valuable player.
+        // Among drops that cost nothing this week, keep a doubtful starter's teammate, then let go of the least valuable player.
         const pick = tries.filter(item => item.after.total > top - 0.05)
-          .sort((a, b) => (a.drop?.value ?? 0) - (b.drop?.value ?? 0) || (a.drop?.proj ?? 0) - (b.drop?.proj ?? 0))[0];
+          .sort((a, b) => covers(a.drop) - covers(b.drop) || (a.drop?.value ?? 0) - (b.drop?.value ?? 0) || (a.drop?.proj ?? 0) - (b.drop?.proj ?? 0))[0];
         return pick ? { ...pick, gain: pick.after.total - before.total } : null;
       }).filter(item => item && item.gain >= minGain).sort((a, b) => b.gain - a.gain);
     };
@@ -97,13 +99,16 @@
     let opponentPlan = null;
     if (opponent?.roster?.length) {
       const oppLocked = lockedStarters(opponent);
-      const oppInactive = new Set([...(opponent.reserve || []), ...(opponent.taxi || [])]);
-      const oppActive = opponent.roster.filter(player => !oppInactive.has(player.id));
+      // An opponent can activate a reserve player who has not been ruled out.
+      const oppTaxi = new Set(opponent.taxi || []);
+      const oppActive = opponent.roster.filter(player => !oppTaxi.has(player.id));
       const base = bestLineup(slots, oppActive, oppLocked);
       const taken = new Set(moves.map(move => move.add.id));
-      const threat = free.filter(player => !taken.has(player.id))
+      const helps = free.filter(player => !taken.has(player.id))
         .map(add => ({ add, gain: bestLineup(slots, oppActive.concat(add), oppLocked).total - base.total }))
-        .sort((a, b) => b.gain - a.gain)[0];
+        .sort((a, b) => b.gain - a.gain);
+      // Blocking one player is only worth what the next-best free agent could not replace.
+      const threat = helps[0] && { add: helps[0].add, gain: helps[0].gain - (helps[1]?.gain || 0) };
       opponentPlan = { total: base.total, threat: threat && threat.gain >= 1 ? threat : null };
     }
     const finalIds = new Set(before.filled.filter(Boolean).map(player => player.id));
@@ -177,11 +182,11 @@
     const threat = opponent?.threat;
     const estimated = result.lineup.some(row => row.player?.estimated) || result.moves.some(move => move.add.estimated);
     return `<article class="pk-league">${head}
-      <p class="pk-total"><b>${fmt(result.current)}</b> now <span aria-hidden="true">→</span><span class="sr-only">to</span> <b class="is-good">${fmt(result.after)}</b> ${result.moves.length ? "with these moves" : "with your best lineup"}${opponent ? `<small>${esc(entry.opp?.name || "Opponent")}: ${fmt(opponent.total)} at their best${budget ? ` · ${esc(budget)}` : ""}</small>` : budget ? `<small>${esc(budget)}</small>` : ""}</p>
+      <p class="pk-total"><b>${fmt(result.current)}</b> now <span aria-hidden="true">→</span><span class="sr-only">to</span> <b class="is-good">${fmt(result.after)}</b> ${result.moves.length ? "with these moves" : "with your best lineup"}${opponent ? `<small>${esc(entry.opp?.name || "Opponent")}: ${fmt(opponent.total)} at their best, if questionable players suit up${budget ? ` · ${esc(budget)}` : ""}</small>` : budget ? `<small>${esc(budget)}</small>` : ""}</p>
       ${lineupGain >= MIN_GAIN ? `<p class="pk-note">+${fmt(lineupGain)} of this comes from starting the right players you already have. The lineup is below.</p>` : ""}
       ${result.moves.length ? `<ol class="pk-moves">${result.moves.map((move, index) => moveCard(move, index, entry.pickup.leagueType > 0)).join("")}</ol>` : `<p class="pk-note">No free agent raises your best lineup by ${MIN_GAIN} points or more. Hold what you have.</p>`}
       ${result.questionable.length ? `<p class="pk-note is-warn">Questionable starters to recheck before kickoff: ${result.questionable.map(player => `${esc(player.name)} (${esc(kickoffLabel(player))})`).join(", ")}.</p>` : ""}
-      ${threat ? `<p class="pk-note">Block option: ${esc(threat.add.name)} would help your opponent most (+${fmt(threat.gain)}). Take them only if you have a spare spot.</p>` : ""}
+      ${threat ? `<p class="pk-note">Block option: ${esc(threat.add.name)} is worth ${fmt(threat.gain)} more to your opponent than anyone else available. Take them only if you have a spare spot.</p>` : ""}
       ${result.unknown.length ? `<p class="pk-note is-warn">No usable projection, so never suggested as a drop: ${result.unknown.map(player => esc(player.name)).join(", ")}.</p>` : ""}
       ${estimated ? '<p class="pk-note">Some players use Sleeper\'s standard estimate because your league\'s exact scoring could not be applied.</p>' : ""}
       <details><summary>Lineup after these moves</summary><ul class="pk-lineup">${result.lineup.map(row => `<li><span>${esc(row.slot)}</span><b>${esc(row.player?.name || "Empty")}</b><small>${row.player ? fmt(row.player.proj) : "--"}</small></li>`).join("")}</ul></details>
