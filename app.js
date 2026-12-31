@@ -217,7 +217,11 @@ const ESPN_TEAM_CODES = { 1:"ATL", 2:"BUF", 3:"CHI", 4:"CIN", 5:"CLE", 6:"DAL", 
 const ESPN_POSITION_CODES = { 1:"QB", 2:"RB", 3:"WR", 4:"TE", 5:"K", 16:"DEF" };
 const ESPN_PLAYER_TO_INTERNAL_ID = new Map();
 const DOME_TEAMS = new Set(["ARI","ATL","DAL","DET","HOU","IND","LAC","LAR","LV","MIN","NO"]);
-const DEFAULT_SEASON = String(new Date().getFullYear());
+// The NFL season keeps its starting year through the January playoffs and February.
+function getCalendarNflSeason(date = new Date()) {
+  return String(date.getMonth() < 2 ? date.getFullYear() - 1 : date.getFullYear());
+}
+const DEFAULT_SEASON = getCalendarNflSeason();
 const normalizeTeamCode = (team) => {
   if (!team) return "";
   let code = String(team).toUpperCase().trim();
@@ -296,7 +300,7 @@ function refreshSeasonDerivedState(seasonYear) {
 }
 
 const state = {
-  season: String(new Date().getFullYear()),
+  season: DEFAULT_SEASON,
   week: 1, weekSelectionExplicit: false, userId: "", leagues: [], activeLeague: null,
   provider: "", portfolioRosterSelections: {}, managerTendencies: [],
   currentMatchups: [], currentMatchupsKey: "", currentMatchupsCheckedAt: 0, livePlayerPoints: {}, currentNflWeek: 0, gameDayByTeam: {}, gameDayScheduleKey: "", gameDayScheduleCheckedAt: 0, gameDayScheduleAvailable: false, historicalRows: [], historicalSeasons: [], weeklyReportText: "",
@@ -2346,7 +2350,7 @@ async function initApp(skipUrlAccountSync = false, forceRefreshSources = false, 
     if (providerSelect) providerSelect.value = startupParams.get("provider");
     updateProviderControls();
   }
-  state.season = String(new Date().getFullYear());
+  state.season = getCalendarNflSeason();
 
   await syncNflSeasonSelection();
 
