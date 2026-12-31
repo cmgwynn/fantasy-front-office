@@ -1262,3 +1262,27 @@ policy and consent review. Terms describe estimated results, provider limitation
 local-save risks, and the fact that plans do not submit provider transactions.
 These launch notices are not a legal compliance certification; legal review and
 commercial data/image usage verification remain outstanding.
+
+### Backfield Cards
+
+Players > Backfield Cards (`?tool=backfields`) shows both backfields of every game
+in the current NFL week: league projection, a touchdown estimate, the last four
+games of carries plus targets by situation, and blocking against the opposing
+run defense. Projections and betting lines are treated as already including
+matchup, so no card number is added on top of a projection.
+
+`scripts/build-backfields.js` builds `data/backfields.json` from free nflverse
+files (CC BY 4.0; attribution is on the page). `.github/workflows/backfield-data.yml`
+runs it daily in season plus Thursday and Sunday, tests the output and commits it.
+The build stops rather than publish when a completed game is missing. The file keeps
+the first spread and total seen each week, so a card can show line movement.
+
+The touchdown estimate fits team touchdowns to implied points, then splits them by
+field-position-weighted opportunities over the games each back was active for. Backs
+ruled out are removed and their share moves to the active backs. Every build replays
+weeks 6 onward with only earlier data and publishes the error against a flat rate;
+a test fails if the estimate stops beating it.
+
+Not included: player prop lines (no free source allows a daily refresh of every game
+without a key), and snaps or routes by down (not published free for 2026). Counts are
+labeled as opportunities, and rows under 10 plays are marked.

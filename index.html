@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-league-scoring-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-backfield-cards-2" />
 </head>
 <body>
 
@@ -76,6 +76,7 @@
       <optgroup label="Players">
       <option value="tab-analytics">Player Analytics</option>
       <option value="tab-weekly-matchups">Weekly Matchups</option>
+      <option value="tab-backfields">Backfield Cards</option>
       <option value="tab-compare">Compare Players</option>
       <option value="tab-sos">Strength of Schedule</option>
       </optgroup>
@@ -114,6 +115,7 @@
         <div class="nav-group-items">
           <button class="nav-btn" data-tab="tab-analytics">Player Analytics</button>
           <button class="nav-btn" data-tab="tab-weekly-matchups">Weekly Matchups</button>
+          <button class="nav-btn" data-tab="tab-backfields">Backfield Cards</button>
           <button class="nav-btn" data-tab="tab-compare">Compare Players</button>
           <button class="nav-btn" data-tab="tab-sos">Strength of Schedule</button>
         </div>
@@ -655,6 +657,26 @@
       <div class="table-wrap"><table id="analyticsTable"></table></div>
     </div>
 
+    <div id="tab-backfields" class="tab-page">
+      <div class="draft-heading">
+        <div><h2>Backfield Cards</h2></div>
+        <span id="backfieldWeek" class="badge badge-green"></span>
+      </div>
+      <p class="tool-intro-copy">See who gets the work in every backfield, and what they are up against this week.</p>
+      <div class="comparison-controls">
+        <label for="backfieldFilter">Show<select id="backfieldFilter"><option value="ALL">All games</option><option value="ROSTER">My running backs</option></select></label>
+      </div>
+      <p id="backfieldStatus" class="comparison-note" role="status">Backfield data loads when you open this tool.</p>
+      <details class="gm-action-details"><summary>How to read these cards</summary>
+        <p class="comparison-note"><strong>Projected points</strong> are the main number, scored with your league's rules. When a league rule cannot be scored, you see Sleeper's standard, ½ PPR or PPR total instead, marked "est". Projections and betting lines may already reflect role, weather and opponent, so nothing else on the card is added on top. The rest is there to explain them.</p>
+        <p class="comparison-note"><strong>TD chance</strong> is our estimate of a rushing or receiving touchdown. It turns the team's implied points into expected touchdowns, then splits them by where on the field each back has been getting the ball, with recent games counting more. It is not a sportsbook price. <span id="backfieldBacktest"></span></p>
+        <p class="comparison-note"><strong>Chances</strong> are carries plus targets, not snaps. Snaps and routes by down are not published for free this season. Rows with fewer than 10 plays are marked, because they say little about a role.</p>
+        <p class="comparison-note"><strong>Line yards</strong> credit the blocking: all of a run's first 4 yards, half of yards 5–10, none after that, and extra blame for losses. Ranks are not adjusted for schedule.</p>
+        <p class="comparison-note">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Projections and injury status: Sleeper or your league provider.</p>
+      </details>
+      <div id="backfieldResults"></div>
+    </div>
+
     <div id="tab-weekly-matchups" class="tab-page">
       <div class="draft-heading">
         <div><h2>Weekly Matchups</h2></div>
@@ -1182,24 +1204,25 @@
 </footer>
 
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-league-scoring-1"></script>
-<script src="monetization-config.js?v=20261231-league-scoring-1"></script>
-<script src="data-fetch.js?v=20261231-league-scoring-1"></script>
-<script src="scoring.js?v=20261231-league-scoring-1"></script>
-<script src="demo-league.js?v=20261231-league-scoring-1"></script>
-<script src="league-records.js?v=20261231-league-scoring-1"></script>
-<script src="season-wrapped.js?v=20261231-league-scoring-1"></script>
-<script src="workspace-backup.js?v=20261231-league-scoring-1"></script>
-<script src="playoff-simulator.js?v=20261231-league-scoring-1"></script>
-<script src="weekly-matchups.js?v=20261231-league-scoring-1"></script>
-<script src="share-cards.js?v=20261231-league-scoring-1"></script>
-<script src="feedback.js?v=20261231-league-scoring-1"></script>
-<script src="playoff-push.js?v=20261231-league-scoring-1"></script>
-<script src="waiver-day.js?v=20261231-league-scoring-1"></script>
-<script src="league-schedule.js?v=20261231-league-scoring-1"></script>
-<script src="usage-metrics.js?v=20261231-league-scoring-1"></script>
-<script src="app.js?v=20261231-league-scoring-1"></script>
-<script src="release-updates.js?v=20261231-league-scoring-1"></script>
-<script src="gameday.js?v=20261231-league-scoring-1"></script>
+<script src="pwa.js?v=20261231-backfield-cards-2"></script>
+<script src="monetization-config.js?v=20261231-backfield-cards-2"></script>
+<script src="data-fetch.js?v=20261231-backfield-cards-2"></script>
+<script src="scoring.js?v=20261231-backfield-cards-2"></script>
+<script src="demo-league.js?v=20261231-backfield-cards-2"></script>
+<script src="league-records.js?v=20261231-backfield-cards-2"></script>
+<script src="season-wrapped.js?v=20261231-backfield-cards-2"></script>
+<script src="workspace-backup.js?v=20261231-backfield-cards-2"></script>
+<script src="playoff-simulator.js?v=20261231-backfield-cards-2"></script>
+<script src="weekly-matchups.js?v=20261231-backfield-cards-2"></script>
+<script src="backfield-cards.js?v=20261231-backfield-cards-2"></script>
+<script src="share-cards.js?v=20261231-backfield-cards-2"></script>
+<script src="feedback.js?v=20261231-backfield-cards-2"></script>
+<script src="playoff-push.js?v=20261231-backfield-cards-2"></script>
+<script src="waiver-day.js?v=20261231-backfield-cards-2"></script>
+<script src="league-schedule.js?v=20261231-backfield-cards-2"></script>
+<script src="usage-metrics.js?v=20261231-backfield-cards-2"></script>
+<script src="app.js?v=20261231-backfield-cards-2"></script>
+<script src="release-updates.js?v=20261231-backfield-cards-2"></script>
+<script src="gameday.js?v=20261231-backfield-cards-2"></script>
 </body>
 </html>
