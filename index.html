@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-start-sit-2" />
+  <link rel="stylesheet" href="styles.css?v=20261231-roster-waivers-2" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -227,6 +227,7 @@
       <div class="tool-intro"><h2>My Roster</h2></div>
       <section id="rosterSummary" class="roster-summary" aria-label="Team summary"></section>
       <div id="rosterBoard" class="roster-board"><p class="comparison-note">Connect a league to see your roster.</p></div>
+      <section id="rosterWaivers" class="roster-waivers" aria-label="Waiver suggestions" hidden></section>
       <p id="rosterHighlights" class="roster-highlights" hidden></p>
     </div>
 
@@ -1244,6 +1245,8 @@
       <p class="comparison-note" data-cards-for="WR TE TEAM">Matchup ranks are separate for wide receivers and tight ends, because many defenses are good against one and not the other. They are not adjusted for schedule.</p>
       <p class="comparison-note">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Forecasts: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a>. Projections and injury status: Sleeper or your league provider.</p>
     </div>
+    <div data-note-for="tab-roster"><p class="comparison-note"><strong>Waiver suggestions.</strong> During the season, a move has to help over all the weeks left, using Sleeper's weekly projections and your league's scoring. Your best players and anyone on bye are never a drop, except kickers and defenses, and nobody worth more than the players on waivers is dropped for a short-term gain. In a redraft league's playoffs, this week counts most. Leagues that keep players protect long-term value all year. Trade value is the Trade Analyzer's scale, where stars are about 6,000 or more. A close call means the two players project within 3 points.</p></div>
+    <div data-note-for="tab-waiver"><p class="comparison-note"><strong>Waiver suggestions.</strong> During the season, a move has to help over all the weeks left, using Sleeper's weekly projections and your league's scoring. Your best players and anyone on bye are never a drop, except kickers and defenses, and nobody worth more than the players on waivers is dropped for a short-term gain. In a redraft league's playoffs, this week counts most. Leagues that keep players protect long-term value all year. Trade value is the Trade Analyzer's scale, where stars are about 6,000 or more. A close call means the two players project within 3 points.</p></div>
     <div data-note-for="tab-weekly-matchups">
       <p class="comparison-note">Startable minimums: QB 14, RB/WR 8, TE 6 projected points, inclusive. Show all keeps lower projections below those minimums and labels them low output. The top 12 are ranked by projection with 25% of positional defensive allowance deviation, capped at ±10%; this is illustrative, not a new projection or calibrated probability. Projections may already include matchup. Higher matchup ratings are easier: 0–100 percentile of fantasy points allowed to the entire position, using up to six prior completed NFL weeks. At least three games per defense and 24 qualifying defenses are required. Standard/half/PPR scoring only; custom bonuses are not included. Descriptive, not opponent-strength adjusted; not a receiver-versus-cornerback grade. Injuries, role changes and weather can outweigh the matchup. No seeded schedule grades are used here.</p>
     </div>
@@ -1253,32 +1256,32 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-start-sit-2"></script>
-<script src="monetization-config.js?v=20261231-start-sit-2"></script>
-<script src="data-fetch.js?v=20261231-start-sit-2"></script>
-<script src="scoring.js?v=20261231-start-sit-2"></script>
-<script src="demo-league.js?v=20261231-start-sit-2"></script>
-<script src="league-records.js?v=20261231-start-sit-2"></script>
-<script src="weekly-recap.js?v=20261231-start-sit-2"></script>
-<script src="season-wrapped.js?v=20261231-start-sit-2"></script>
-<script src="league-history.js?v=20261231-start-sit-2"></script>
-<script src="workspace-backup.js?v=20261231-start-sit-2"></script>
-<script src="playoff-simulator.js?v=20261231-start-sit-2"></script>
-<script src="weekly-matchups.js?v=20261231-start-sit-2"></script>
-<script src="backfield-cards.js?v=20261231-start-sit-2"></script>
-<script src="downfield-cards.js?v=20261231-start-sit-2"></script>
-<script src="player-ranks.js?v=20261231-start-sit-2"></script>
-<script src="analytics-chart.js?v=20261231-start-sit-2"></script>
-<script src="share-cards.js?v=20261231-start-sit-2"></script>
-<script src="feedback.js?v=20261231-start-sit-2"></script>
-<script src="playoff-results.js?v=20261231-start-sit-2"></script>
-<script src="playoff-push.js?v=20261231-start-sit-2"></script>
-<script src="pickup-planner.js?v=20261231-start-sit-2"></script>
-<script src="waiver-day.js?v=20261231-start-sit-2"></script>
-<script src="league-schedule.js?v=20261231-start-sit-2"></script>
-<script src="usage-metrics.js?v=20261231-start-sit-2"></script>
-<script src="app.js?v=20261231-start-sit-2"></script>
-<script src="release-updates.js?v=20261231-start-sit-2"></script>
-<script src="gameday.js?v=20261231-start-sit-2"></script>
+<script src="pwa.js?v=20261231-roster-waivers-2"></script>
+<script src="monetization-config.js?v=20261231-roster-waivers-2"></script>
+<script src="data-fetch.js?v=20261231-roster-waivers-2"></script>
+<script src="scoring.js?v=20261231-roster-waivers-2"></script>
+<script src="demo-league.js?v=20261231-roster-waivers-2"></script>
+<script src="league-records.js?v=20261231-roster-waivers-2"></script>
+<script src="weekly-recap.js?v=20261231-roster-waivers-2"></script>
+<script src="season-wrapped.js?v=20261231-roster-waivers-2"></script>
+<script src="league-history.js?v=20261231-roster-waivers-2"></script>
+<script src="workspace-backup.js?v=20261231-roster-waivers-2"></script>
+<script src="playoff-simulator.js?v=20261231-roster-waivers-2"></script>
+<script src="weekly-matchups.js?v=20261231-roster-waivers-2"></script>
+<script src="backfield-cards.js?v=20261231-roster-waivers-2"></script>
+<script src="downfield-cards.js?v=20261231-roster-waivers-2"></script>
+<script src="player-ranks.js?v=20261231-roster-waivers-2"></script>
+<script src="analytics-chart.js?v=20261231-roster-waivers-2"></script>
+<script src="share-cards.js?v=20261231-roster-waivers-2"></script>
+<script src="feedback.js?v=20261231-roster-waivers-2"></script>
+<script src="playoff-results.js?v=20261231-roster-waivers-2"></script>
+<script src="playoff-push.js?v=20261231-roster-waivers-2"></script>
+<script src="pickup-planner.js?v=20261231-roster-waivers-2"></script>
+<script src="waiver-day.js?v=20261231-roster-waivers-2"></script>
+<script src="league-schedule.js?v=20261231-roster-waivers-2"></script>
+<script src="usage-metrics.js?v=20261231-roster-waivers-2"></script>
+<script src="app.js?v=20261231-roster-waivers-2"></script>
+<script src="release-updates.js?v=20261231-roster-waivers-2"></script>
+<script src="gameday.js?v=20261231-roster-waivers-2"></script>
 </body>
 </html>

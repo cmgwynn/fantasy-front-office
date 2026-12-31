@@ -35,6 +35,8 @@
     if (!plan || plan.issue) return null;
     if (player.locked) return { tone: "", text: "Their game has started." };
     const drop = move => move.drop ? `drop ${move.drop.name}` : "use your open spot";
+    if (planned?.kind === "stash") return { tone: "good", text: `Pickup ${planned.index + 1} in Waiver Planner for long-term value, ${drop(planned)}.` };
+    if (planned?.kind === "hold") return { tone: caution ? "warn" : "good", text: `Pickup ${planned.index + 1} in Waiver Planner for the weeks ahead: ${signed(planned.season)} over the rest of your season, ${drop(planned)}.${caution}` };
     if (planned) return { tone: caution ? "warn" : "good", text: `Pickup ${planned.index + 1} in Waiver Planner: ${signed(planned.gain)} to your lineup, ${drop(planned)}.${caution}` };
     if (single) return { tone: "warn", text: `Would add ${signed(single.gain)} alone (${drop(single)}), but Waiver Planner's picks come first.${caution}` };
     const over = weakest ? player.points - weakest.points : 0;
