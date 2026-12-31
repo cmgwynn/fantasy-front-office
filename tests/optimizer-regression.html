@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20261231-pickup-planner-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20261231-loading-screen-1&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       const results = [];
@@ -783,7 +783,7 @@
         state.activeLeague.rosterPositions = ["IDP_FLEX", "RB"];
         const idp = calcOptimalLineup(["fixture_lb", "fixture_rb1"], false);
         check("IDP flex eligibility", idp.filled[0]?.id === "fixture_lb" && idp.filled[1]?.id === "fixture_rb1", `IDP: ${idp.filled[0]?.name}; RB: ${idp.filled[1]?.name}.`);
-        const espnSlots = normalizeEspnRosterPositions({ 0: 1, 3: 1, 5: 1, 6: 1, 23: 1 });
+        const espnSlots = normalizeEspnRosterPositions({ 0: 1, 3: 1, 5: 1, 6: 1, 7: 1, 23: 1 });
         check("ESPN slot normalization", espnSlots.includes("WR/TE") && espnSlots.includes("SUPER_FLEX"), espnSlots.join(", "));
         check("ESPN reception scoring normalization", normalizeEspnScoring({ scoringItems: [{ statId: 53, points: 0.5 }] }).rec === 0.5);
         check("WR/TE and W/T aliases", isPosEligible("TE", "WR/TE") && isPosEligible("WR", "W/T") && isPosEligible("LB", "IDP_FLEX"));
