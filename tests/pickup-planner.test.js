@@ -136,7 +136,7 @@ test("a second kicker or defense never takes a bench spot, but fills in for a by
 });
 
 test("leagues that keep players get stashes by long-term value; redraft leagues do not", () => {
-  const pool = [later(p("young", "RB", 2), [], 3500), later(p("x", "K", 1), [], 0)];
+  const pool = [{ ...later(p("young", "RB", 2), [], 3500), role: { role: "steady" } }, { ...later(p("faded", "RB", 2), [], 5000), role: { role: "small" } }, later(p("x", "K", 1), [], 0)];
   const stash = plan({ slots, team: team(squad().map(player => ({ ...player, future: [] }))), pool, rosterLimit: 6, longTerm: true }).moves;
   assert.deepEqual(stash.map(move => [move.kind, move.add.id, move.drop.id, move.gain]), [["stash", "young", "wr2", 0]]);
   assert.equal(plan({ slots, team: team(squad()), pool, rosterLimit: 6, winNow: true }).moves.length, 0);
@@ -156,4 +156,28 @@ test("the quick lineup math matches rebuilding every lineup", () => {
       assert.ok(Math.abs(total - best - gain) < 1e-6);
     });
   }
+});
+
+test("a stash drops a replaceable spare defense first, never a top one", () => {
+  const add = { ...later(p("young", "RB", 2), [], 3500), role: { role: "growing" } };
+  const pool = [add, ...[7, 7, 7].map((ppg, index) => ({ ...p(`d${index}`, "DEF", 4), ppg, value: 0 }))];
+  const dropFor = ppg => plan({ slots, team: team([...squad().map(player => ({ ...player, future: [], ppg: 10 })), { ...p("spare", "DEF", 4), ppg, value: 0 }]), pool, rosterLimit: 7, longTerm: true }).moves[0]?.drop.id;
+  assert.equal(dropFor(6.7), "spare");
+  assert.equal(dropFor(10.1), "wr2");
+});
+
+test("a dynasty playoff week keeps backups who beat waivers and players with a real role", () => {
+  const add = { ...later(p("young", "RB", 2), [], 3500), role: { role: "steady" } };
+  const waiver = ["a", "b", "c"].map(id => later(p(id, "WR", 3), [], 100));
+  const moves = (extra, change = {}) => plan({ slots, team: team(squad().map(player => ({ ...player, future: [], ...(player.id === "wr2" ? change : {}) }))), pool: [add, ...waiver], rosterLimit: 6, longTerm: true, ...extra }).moves;
+  assert.equal(moves({})[0].drop.id, "wr2");
+  assert.deepEqual(moves({ playoffs: true }), []);
+  assert.deepEqual(moves({}, { role: { role: "steady" } }), []);
+  assert.deepEqual(moves({}, { rookie: true }), []);
+});
+
+test("no stash where you already have enough better players", () => {
+  const te = { ...later(p("te3", "TE", 2), [], 2500), role: { role: "steady" } };
+  const players = [...squad(), later(p("te1", "TE", 11), [], 6000), later(p("te2", "TE", 9), [], 4500)].map(player => ({ ...player, future: [] }));
+  assert.deepEqual(plan({ slots: [...slots, "TE"], team: team(players), pool: [te], rosterLimit: 8, longTerm: true }).moves, []);
 });

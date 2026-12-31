@@ -96,7 +96,7 @@ async function load({ provider = "sleeper", projections, projectionError, rules,
         league_id: "league", name: "Sleeper test", status: "in_season", roster_positions: ["RB"],
         scoring_settings: rules || { rush_yd: 0.1, rec: 1, pass_yd: 0.04 }
       }];
-      if (url.endsWith("/rosters")) return [
+      if (new URL(url).pathname.endsWith("/rosters")) return [
         { roster_id: 1, owner_id: "user", starters: ["a"] },
         { roster_id: 2, owner_id: "opponent", starters: ["b"] }
       ];
