@@ -1118,6 +1118,34 @@ async function switchContextLeague(button) {
   }
 }
 
+// The planned moves for the open league, when Gameday tracks it as the person's own team. Returns whether the list is showing.
+function renderInboxNextMoves() {
+  const host = document.getElementById("gmNext");
+  if (!host) return false;
+  const gameday = window.FFOGameday;
+  const league = state.activeLeague;
+  host.hidden = true;
+  if (getInboxScope() === "all" || league?.provider !== "sleeper" || league.isDemo || state.workspaceSnapshot || !gameday) return false;
+  if (!gameday.data) { gameday.ensureData(); return false; }
+  const entry = gameday.data.leagues.find(item => item.key === `sleeper:${league.leagueId}`);
+  const manager = state.managers[Number(document.getElementById("teamSelect")?.value || 0)];
+  if (!entry?.pickup) return false;
+  requestNextMoveProjections(gameday);
+  if (!gameday.data.projections || Number(gameday.data.week) !== Number(state.week) || String(entry.pickup.me?.rosterId) !== String(manager?.rosterId)) return false;
+  host.innerHTML = `<h3>Do this next</h3>${window.FFOPickups.nextMovesHtml(entry, gameday.data, [], 5)}`;
+  host.hidden = false;
+  return true;
+}
+
+const PLANNED_MOVE_TYPES = new Set(["Open slot", "Start / sit", "Roster risk", "Bye week", "Waiver"]);
+let nextMovesRequestedAt = 0;
+// A restored view has no projections, so the move list needs one refresh. A failed one waits before trying again.
+function requestNextMoveProjections(gameday) {
+  if (gameday.data.projections || Date.now() - nextMovesRequestedAt < 60000) return;
+  nextMovesRequestedAt = Date.now();
+  gameday.refresh().catch(() => {});
+}
+
 function renderInboxAllLeagues() {
   const host = document.getElementById("gmAllLeagues");
   if (!host || host.hidden) return;
@@ -1131,6 +1159,7 @@ function renderInboxAllLeagues() {
   }
   const leagues = data.leagues.filter(league => !league.hidden);
   const alerts = gameday.buildAlerts(leagues);
+  if (leagues.some(league => league.pickup)) requestNextMoveProjections(gameday);
   const alertCount = key => alerts.filter(alert => alert.leagueKey === key).length;
   const providerLabel = { sleeper: "Sleeper", espn: "ESPN", yahoo: "Yahoo" };
   const fmt = value => value == null ? "--" : Number(value || 0).toFixed(1);
@@ -1145,12 +1174,13 @@ function renderInboxAllLeagues() {
     const pct = league.winPct;
     const tone = pct === null || pct === undefined ? "" : pct >= 60 ? " is-winning" : pct <= 40 ? " is-losing" : " is-close";
     const flags = alertCount(league.key);
-    const side = (team, mine) => team ? `<div class="gm-all-side${mine ? " is-me" : ""}"><span title="${draftEscapeHtml(team.name)}">${draftEscapeHtml(team.name)}</span><b>${fmt(team.points)}</b><small>proj ${fmt(team.projected)}</small></div>` : `<div class="gm-all-side"><span>No opponent</span></div>`;
+    const side = (team, mine) => team ? `<div class="gm-all-side${mine ? " is-me" : ""}"><span title="${draftEscapeHtml(team.name)}">${draftEscapeHtml(team.name)}</span><b>${fmt(team.points)}</b>${team.projected == null ? "" : `<small>proj ${fmt(team.projected)}</small>`}</div>` : `<div class="gm-all-side"><span>No opponent</span></div>`;
     return `<article class="gm-all-card${tone}">
       <header><span class="gd-provider is-${draftEscapeHtml(league.provider)}">${label}</span><strong title="${draftEscapeHtml(league.name)}">${draftEscapeHtml(league.name)}</strong>${flags ? `<span class="gm-all-flags" title="Potential lineup issues">${flags} to review</span>` : `<span class="gm-all-ok">No detected flags</span>`}</header>
       ${standing ? `<p class="gm-all-standing"><b>${gameday.ordinal(standing.rank)}</b> of ${standing.teams || "—"} · ${record}${gap ? ` · <span class="${inField ? "is-in" : "is-out"}">${draftEscapeHtml(gap)}</span>` : ""}</p>` : ""}
       ${league.me ? `<div class="gm-all-score">${side(league.me, true)}<span class="gm-all-vs">vs</span>${side(league.opp, false)}</div>` : ""}
       ${pct === null || pct === undefined ? "" : `<div class="gd-win"><div class="gd-win-bar"><span style="width:${Number(pct).toFixed(1)}%"></span></div><small><b>${Math.round(pct)}%</b> to win</small></div>`}
+      <section class="next-block" aria-label="Do this next in ${draftEscapeHtml(league.name)}"><h4>Do this next</h4>${window.FFOPickups.nextMovesHtml(league, data, alerts.filter(alert => alert.leagueKey === league.key))}</section>
       <footer>${openButton}${/^(sleeper|espn):/.test(league.key) ? `<button type="button" class="btn-builder-action" data-gameday-manage="${draftEscapeHtml(league.key)}">Set lineup</button>` : ""}</footer>
     </article>`;
   };
@@ -1162,8 +1192,8 @@ function renderInboxAllLeagues() {
     : freshness?.loading ? "Refreshing; previous results remain visible."
     : freshness?.restored || !freshness?.checkedAt || Date.now() - freshness.checkedAt >= 15 * 60000 ? "Saved or older league data; refresh Gameday before acting."
     : "League snapshot loaded; confirm moves in your provider.";
-  host.innerHTML = `<p class="comparison-note" role="status">Last loaded ${draftEscapeHtml(checkedAt)} · ${freshnessText}</p>${gameday.renderAlerts(alerts)}
-    <div class="gm-all-grid">${leagues.length ? leagues.map(card).join("") : `<p class="draft-empty">No saved leagues yet. Connect a league and it appears here.</p>`}</div>`;
+  host.innerHTML = `<div class="gm-all-grid">${leagues.length ? leagues.map(card).join("") : `<p class="draft-empty">No saved leagues yet. Connect a league and it appears here.</p>`}</div>
+    <p class="comparison-note" role="status">Last loaded ${draftEscapeHtml(checkedAt)} · ${freshnessText} Points come from this week's projections in each league's scoring. Check whether a pickup is on waivers, because a claim may not clear before kickoff.</p>`;
   document.getElementById("gmInboxContext").textContent = `Week ${data.week} · ${leagues.length} league${leagues.length === 1 ? "" : "s"}${needs ? ` · ${needs} need${needs === 1 ? "s" : ""} attention` : " · no detected lineup flags"}${live ? ` · ${live} game${live === 1 ? "" : "s"} live` : ""}`;
   const portfolio = document.getElementById("gmPortfolioDetails");
   if (portfolio) portfolio.open = true;
@@ -1184,7 +1214,12 @@ document.addEventListener("click", event => {
 if (document.getElementById("leagueSelect")) new MutationObserver(() => renderContextBar()).observe(document.getElementById("leagueSelect"), { childList: true });
 document.addEventListener("ffo:gameday-data", () => {
   renderConnectionLayout();
-  if (document.getElementById("tab-inbox")?.classList.contains("active")) renderInboxAllLeagues();
+  if (document.getElementById("tab-inbox")?.classList.contains("active")) {
+    renderInboxAllLeagues();
+    // The rest of the inbox leaves out what this list covers, so redraw it when the list appears or goes.
+    const showing = !document.getElementById("gmNext")?.hidden;
+    if (renderInboxNextMoves() !== showing) renderGMInbox();
+  }
   if (document.getElementById("tab-planner")?.classList.contains("active") && Number(document.getElementById("leagueScheduleWeek")?.value) === Number(state.week)) loadLeagueSchedule();
 });
 
@@ -7015,7 +7050,10 @@ async function renderGMInbox(forceRefresh = false) {
   await reconcileGmAdviceOutcomes(nflState, forceRefresh);
   if (version !== gmInboxRenderVersion) return;
   const adviceSnapshots = readGmAdviceSnapshots();
-  const allRecommendations = weeklyRecommendations;
+  // Lineup and pickup advice comes from the planned list when it is showing, so the two never disagree.
+  const planned = renderInboxNextMoves();
+  document.querySelector(".gm-queue h3").textContent = planned ? "Other moves" : "Recommended moves";
+  const allRecommendations = planned ? weeklyRecommendations.filter(item => !PLANNED_MOVE_TYPES.has(item.type)) : weeklyRecommendations;
   const feedback = readGmFeedback();
   const leagueKey = getNewsletterLeagueKey();
   const isClosed = item => {
@@ -7023,6 +7061,7 @@ async function renderGMInbox(forceRefresh = false) {
     return isGmRecommendationClosed(record);
   };
   const activeRecommendations = allRecommendations.filter(item => !isClosed(item));
+  document.querySelector(".gm-queue").hidden = planned && !activeRecommendations.length;
   const closedRecommendations = allRecommendations.filter(isClosed);
   const inboxFilter = document.getElementById("gmInboxFilter")?.value || "all";
   const { matching, visible: visibleRecommendations } = selectGmInboxActions(activeRecommendations, inboxFilter, gmInboxExpanded);
