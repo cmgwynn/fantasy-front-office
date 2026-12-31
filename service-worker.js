@@ -35,6 +35,15 @@ self.addEventListener("fetch", event => {
   })());
 });
 
+self.addEventListener("push", event => {
+  let message = {};
+  try { message = event.data?.json() || {}; } catch {}
+  event.waitUntil(self.registration.showNotification(String(message.title || "Check your lineup"), {
+    body: String(message.body || "A starter may need replacing before kickoff."), tag: "ffo-lineup-push",
+    icon: "/icons/app-192.png", badge: "/icons/app-192.png", data: { url: "/?tool=gameday" }
+  }));
+});
+
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
