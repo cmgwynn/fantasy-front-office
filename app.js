@@ -7,6 +7,35 @@ const PUBLIC_TOOLS = new Set(["tab-backfields", "tab-downfield"]);
 let connectReturnTab = "";
 
 // 1. Top-Level Tab & Sub-Tab Switcher
+// Tools that share one menu entry. The first is the entry; the rest open from the switch at the top of the page.
+const TOOL_FAMILIES = [
+  { label: "Start/Sit & Matchups", tools: [["tab-compare", "Start or sit", "Compare Players"], ["tab-weekly-matchups", "Best matchups", "Weekly Matchups"], ["tab-sos", "Schedule ahead", "Strength of Schedule"]] },
+  { label: "Power & Grades", tools: [["tab-power", "Power rankings", "Power Rankings"], ["tab-grades", "Team grade", "Team Grade"]] }
+];
+// A shared menu entry has its own name, so the open view is named from here.
+const getViewName = button => TOOL_FAMILIES.flatMap(family => family.tools).find(([id]) => id === button?.dataset.tab)?.[2] || button?.textContent.trim() || "";
+const getToolFamily = tabId => TOOL_FAMILIES.find(family => family.tools.some(([id]) => id === tabId));
+
+function renderToolFamily(tabId) {
+  const host = document.getElementById("toolFamily");
+  const family = getToolFamily(tabId);
+  document.querySelectorAll(".nav-btn.has-active-view").forEach(button => button.classList.remove("has-active-view"));
+  if (!host) return;
+  host.hidden = !family;
+  if (!family) return;
+  if (family.tools[0][0] !== tabId) document.querySelector(`.nav-btn[data-tab="${family.tools[0][0]}"]`)?.classList.add("has-active-view");
+  host.setAttribute("aria-label", family.label);
+  host.innerHTML = family.tools.map(([id, label]) => `<button type="button" data-family-tool="${id}" aria-pressed="${id === tabId}">${label}</button>`).join("");
+}
+
+document.addEventListener("click", event => {
+  const view = event.target.closest("[data-family-tool]");
+  if (!view) return;
+  const tabId = view.dataset.familyTool;
+  document.querySelector(`.nav-btn[data-tab="${tabId}"]`)?.click();
+  document.querySelector(`[data-family-tool="${tabId}"]`)?.focus({ preventScroll: true });
+});
+
 function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId !== "tab-connect" && (tabId === "tab-intel" || (state.activeLeague && !state.activeLeague.isDemo)) && !window.FFOUsage?.isAllowed()) {
     showConnectedBetaGate();
@@ -35,7 +64,8 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   });
   document.querySelectorAll(".tab-page").forEach(page => page.classList.toggle("active", page.id === tabId));
   const mobileTabSelect = document.getElementById("mobileTabSelect");
-  if (mobileTabSelect) mobileTabSelect.value = tabId;
+  if (mobileTabSelect) mobileTabSelect.value = getToolFamily(tabId)?.tools[0][0] || tabId;
+  renderToolFamily(tabId);
   document.querySelectorAll("[data-phone-tab]").forEach(button => {
     if (button.dataset.phoneTab === tabId) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
@@ -43,12 +73,12 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   document.querySelectorAll(".sidebar .nav-group").forEach(group => {
     const activeButton = group.querySelector(".nav-btn.active");
     group.classList.toggle("has-current", Boolean(activeButton));
-    group.querySelector(".nav-current").textContent = activeButton?.textContent || "";
+    group.querySelector(".nav-current").textContent = getViewName(activeButton);
     group.open = Boolean(activeButton);
   });
   const activeButton = document.querySelector(".nav-btn.active");
   targetPage.setAttribute("tabindex", "-1");
-  targetPage.setAttribute("aria-label", activeButton?.textContent.trim() || "Current tool");
+  targetPage.setAttribute("aria-label", getViewName(activeButton) || "Current tool");
   if (navigate && changed) {
     const content = document.getElementById("mainContent");
     content.scrollTop = 0;
@@ -850,7 +880,7 @@ let loadStripDepth = 0;
 let loadSlowTimer = null;
 
 function getToolName(tabId) {
-  return document.querySelector(`.sidebar .nav-btn[data-tab="${tabId}"]`)?.textContent.trim() || "Your tool";
+  return getViewName(document.querySelector(`.sidebar .nav-btn[data-tab="${tabId}"]`)) || "Your tool";
 }
 
 function rememberNavChoice(tabId) {
@@ -861,7 +891,7 @@ function rememberNavChoice(tabId) {
   showSavedDuringSync(false);
   document.querySelectorAll(".nav-btn").forEach(button => button.classList.toggle("is-queued", button.dataset.tab === tabId));
   const select = document.getElementById("mobileTabSelect");
-  if (select) select.value = tabId;
+  if (select) select.value = getToolFamily(tabId)?.tools[0][0] || tabId;
   const note = document.querySelector("#connectionSyncStatus [data-load-next]");
   if (note) note.textContent = `${getToolName(tabId)} opens as soon as your league is ready.`;
 }
@@ -11298,7 +11328,7 @@ function applyToolDeepLink() {
   if (!tabId || !document.querySelector(`.nav-btn[data-tab="${tabId}"]`)) return;
   if (!state.activeLeague && tabId !== "tab-connect" && !PUBLIC_TOOLS.has(tabId)) {
     activateTab("tab-connect");
-    const name = document.querySelector(`.nav-btn[data-tab="${tabId}"]`).textContent.trim();
+    const name = getToolName(tabId);
     setStatus(`Connect a league to open ${name}. We will take you there after syncing.`);
     return;
   }
