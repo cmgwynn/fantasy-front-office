@@ -1455,7 +1455,7 @@
         check("Comparison links select both players and synchronize navigation",
           document.getElementById("comparePlayerA").value === "fixture_drop_wr" &&
           document.getElementById("comparePlayerB").value === "fixture_claim_rb" &&
-          document.getElementById("mobileTabSelect").value === "tab-compare");
+          document.getElementById("mobileTabSelect").value === "tab-cards");
         check("Comparison displays signed metric delta and scoring provenance",
           document.querySelector(".comparison-table tbody tr td:last-child")?.textContent === "+10.0" &&
           document.getElementById("compareResults").textContent.includes("Reception scoring: 1"));
