@@ -2044,9 +2044,9 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 .role-tag.is-spike { background:var(--warn-bg); color:var(--warn); }
 .rank-list { display:flex; flex-direction:column; gap:8px; list-style:none; }
 .rank-list li { display:flex; align-items:flex-start; gap:10px; padding:10px; border:1px solid var(--border); border-radius:10px; }
-.rank-list .is-available { border-style:dashed; }
-.rank-list .is-mine { background:var(--bg-base); }
-.rank-list .is-mine .rank-owner { background:var(--accent); color:var(--bg-base); }
+.rank-list li.is-available { border-style:dashed; }
+.rank-list li.is-mine { background:var(--bg-base); }
+.rank-list li.is-mine .rank-owner { background:var(--accent); color:var(--bg-base); }
 .rank-place { flex:0 0 18px; padding-top:8px; color:var(--text-muted); font-size:13px; font-weight:700; text-align:right; font-variant-numeric:tabular-nums; }
 .rank-body { flex:1 1 0; min-width:0; }
 .rank-body strong { font-size:14px; overflow-wrap:anywhere; }
@@ -2065,7 +2065,9 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 .cards-tabs button[aria-selected="true"] { background:var(--bg-panel); color:var(--text-main); border-bottom-color:var(--accent); }
 .cards-tabs .is-RB[aria-selected="true"] { border-bottom-color:#199e70; } .cards-tabs .is-WR[aria-selected="true"] { border-bottom-color:#3987e5; } .cards-tabs .is-TE[aria-selected="true"] { border-bottom-color:#c98500; }
 #tab-cards [hidden] { display:none; }
+#tab-cards .comparison-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
 #cardsResults { margin:16px 0; }
+#cardsResults .rank-list li.is-mine .downfield-stats > div:not(.downfield-few) { background:var(--bg-panel); }
 #cardsResults .rank-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr)); align-items:start; }
 #cardsResults .rank-list li { flex-wrap:wrap; }
 #cardsResults .rank-list .downfield-stats, #cardsResults .rank-list details { flex:1 1 100%; margin:0; }

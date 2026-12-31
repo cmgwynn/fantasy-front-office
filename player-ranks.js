@@ -17,7 +17,7 @@
     const single = new Map((plan?.singles || []).map(move => [move.add.id, move]));
     const ranked = pool.filter(player => !player.mine && !player.taken && known(player) && value(player) > 0 && !OUT.includes(player.injury)).sort(order);
     const available = scope === "all" ? pool.filter(player => !player.mine && known(player) && value(player) > 0) : !includeAvailable ? [] : ranked.filter((player, index) => index < AVAILABLE_SHOWN || planned.has(player.id));
-    const weakest = mine.filter(known).at(-1);
+    const weakest = mine.filter(player => known(player) && value(player) > 0 && !OUT.includes(player.injury)).at(-1);
     // This week's opponent's players, so both sides of the matchup are on one list.
     const opponents = scope === "mine" && includeAvailable ? pool.filter(player => player.opponent && !player.mine) : [];
     return mine.concat(available, opponents).sort(order).map((player, index) => ({ ...player, rank: index + 1, value: known(player) ? value(player) : null, role: roles[player.id] || null,
@@ -44,6 +44,9 @@
   const VS = { RB: ["yardsPerCarry", "RBs"], WR: ["yardsPerGame", "WRs"], TE: ["yardsPerGame", "TEs"] };
   const opponentRank = (data, opponent, position) => (data.defense[position] || data.defense)[opponent]?.ranks[VS[position][0]];
 
+  // Rank 1 of 32 is the easiest opponent.
+  const easeText = place => place <= 16 ? `${place === 1 ? "" : `${ordinal(place)} `}easiest` : `${place === 32 ? "" : `${ordinal(33 - place)} `}toughest`;
+
   function matchups(data, team, position) {
     return (data.schedule?.[team] || []).slice(0, 4).map(([week, opponent]) => {
       const place = opponentRank(data, opponent, position);
@@ -51,6 +54,7 @@
     }).join(", ");
   }
 
+  // Shown for players projected for 4+ points, the group this was checked on.
   // Recent work well above or below what the projection assumes. work is the projected carries plus targets, or targets.
   function roleGap(role, position, work) {
     if (!role || role.role === "new" || !(work > 0)) return null;
@@ -85,14 +89,14 @@
   function rowHtml(data, row, position, unit, index) {
     const role = row.role, info = index.get(row.id), work = position === "RB" ? "carries and targets" : "targets";
     const detail = role ? `${role.recent.toFixed(1)} ${work} a game lately, ${role.season.toFixed(1)} this season. Last ${role.last.length}: ${role.last.join(", ")}.${role.big ? ` ${role.big} of ${role.games} games with 15+ PPR points.` : ""}` : "No work in the games we have.";
-    const next = matchups(data, row.team, position), gap = roleGap(role, position, row.work), game = info?.game, note = weatherNote(game, position);
+    const next = matchups(data, row.team, position), gap = row.points >= 4 ? roleGap(role, position, row.work) : null, game = info?.game, note = weatherNote(game, position);
     const place = info && opponentRank(data, info.team.opponent, position), chance = info?.player.touchdownChance;
     const cells = statCells(position, info?.player, info?.team), few = position !== "RB" && info?.player.recent?.targets < SMALL_SAMPLE;
     const owner = row.mine ? "mine" : row.opponent ? "opponent" : row.taken ? "taken" : row.owned === false ? "available" : "";
     return `<li class="${row.mine ? "is-mine" : owner === "available" ? "is-available" : ""}"><span class="rank-place">${row.rank}</span>
       <span class="matchup-photo" aria-hidden="true">${escape(row.name.charAt(0))}${row.photo ? `<img src="${escape(row.photo)}" alt="" loading="lazy" onerror="this.hidden=true">` : ""}</span>
       <div class="rank-body"><strong>${escape(row.name)}</strong> <small>${escape(row.team)}${row.injury && row.injury !== "Healthy" ? ` · ${escape(row.injury)}` : ""}</small>
-        ${info ? `<p>${info.team.isHome ? "vs" : "at"} ${escape(info.team.opponent)}${place ? `, ${place === 1 ? "" : `${ordinal(place)} `}easiest for ${VS[position][1]}` : ""}${venueText(game) ? ` · ${escape(venueText(game))}` : ""}</p>` : ""}
+        ${info ? `<p>${info.team.isHome ? "vs" : "at"} ${escape(info.team.opponent)}${place ? `, ${easeText(place)} for ${VS[position][1]}` : ""}${venueText(game) ? ` · ${escape(venueText(game))}` : ""}</p>` : ""}
         <p class="rank-tags">${owner ? `<span class="rank-owner is-${owner}">${OWNERS[owner]}</span>` : ""}${roleHtml(role)}${gap ? `<span class="role-tag is-gap">${gap.label}</span>` : ""}${note?.label ? `<span class="role-tag is-weather">${escape(note.label)}</span>` : ""}</p>
         ${row.advice ? `<p class="rank-advice${row.advice.tone ? ` is-${row.advice.tone}` : ""}">${escape(row.advice.text)}</p>` : ""}</div>
       <div class="backfield-number"><strong>${row.value === null ? "–" : row.value.toFixed(1)}</strong><small>${escape(row.estimated && unit === "proj pts" ? row.label : unit)}</small>${Number.isFinite(chance) ? `<small class="rank-chance"><b>${percent(chance)}</b> TD chance</small>` : ""}</div>

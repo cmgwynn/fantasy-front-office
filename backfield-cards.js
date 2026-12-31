@@ -123,7 +123,7 @@
   function weatherNote(game, position) {
     const { kind, forecast } = game?.venue || {}, catcher = ["WR", "TE"].includes(position);
     if (forecast?.wind >= WINDY) return catcher ? { label: "Windy", text: `Wind near ${forecast.wind} mph is forecast. In past games with 15+ mph, receivers and tight ends scored about 1 point less than projected, compared with calm games.` }
-      : { label: "Windy", text: `Wind near ${forecast.wind} mph is forecast. In past games with 15+ mph, running backs showed no reliable change.` };
+      : { label: "", text: `Wind near ${forecast.wind} mph is forecast. In past games with 15+ mph, running backs showed no reliable change.` };
     if (catcher && forecast?.rain >= RAINY) return { label: forecast.snow ? "Snow likely" : "Rain likely", text: "In past wet games, receivers and tight ends scored about 1 point less than projected, compared with dry ones." };
     return position === "WR" && kind === "dome" ? { label: "", text: "In domes, wide receivers have scored about half a point more than projected, compared with outdoor games in good weather." } : null;
   }
