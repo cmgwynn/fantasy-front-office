@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20261231-fresh-injuries&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20261231-one-win-chance&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       const results = [];
@@ -235,11 +235,13 @@
             check("Completed schedule weeks show final scores and mark the winner",
               finalPair.games[0].homePts === 120.5 && finalHtml.includes("120.5") && finalHtml.includes("is-win") && finalHtml.includes("is-loss"));
             const gdDescriptor = Object.getOwnPropertyDescriptor(window, "FFOGameday");
-            window.FFOGameday = { data: { leagues: [{ key: "sleeper:schedule-fixture", winPct: 63.4, me: { teamId: "2" }, opp: { teamId: "1" } }] } };
+            const gdSide = (teamId, projected) => ({ teamId, points: 0, projected, variance: 300, players: [] });
+            const gdOdds = gdDescriptor.value.winProbability(gdSide("1", 100), gdSide("2", 108));
+            window.FFOGameday = { winProbability: gdDescriptor.value.winProbability, data: { week: 8, season: "2026", leagues: [{ key: "sleeper:schedule-fixture", sides: [gdSide("1", 100), gdSide("2", 108)] }] } };
             try {
-              check("Live schedule odds reuse Gameday's live win chance from the right side",
-                getGamedayLiveOdds({ homeId: "1", awayId: "2" }) === 37 && getGamedayLiveOdds({ homeId: "2", awayId: "1" }) === 63 &&
-                getGamedayLiveOdds({ homeId: "1", awayId: "3" }) === null);
+              check("Schedule odds are Gameday's win chance from the right side, for the current week only",
+                Math.abs(getScheduleLive({ homeId: "1", awayId: "2" }, 8).pct - gdOdds) < 1e-9 && Math.abs(getScheduleLive({ homeId: "2", awayId: "1" }, 8).pct - (100 - gdOdds)) < 1e-9 &&
+                getScheduleLive({ homeId: "1", awayId: "2" }, 9) === null && getScheduleLive({ homeId: "1", awayId: null }, 8) === null);
             } finally {
               if (gdDescriptor) Object.defineProperty(window, "FFOGameday", gdDescriptor); else delete window.FFOGameday;
             }
@@ -2922,6 +2924,7 @@
           document.getElementById("simTeamA").value = "0";
           document.getElementById("simTeamB").value = "1";
           document.getElementById("simTeamA").dispatchEvent(new Event("change"));
+          document.querySelector('[data-sim-lineup="optimal"]').click();
           const pairedB = document.getElementById("simTeamB").value;
           const firstCard = document.querySelector("#simRows .sim-card");
           check("Matchup Simulator pairs the scheduled opponent, starts the best roster player and shows manager + record",

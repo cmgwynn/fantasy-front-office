@@ -124,30 +124,25 @@ function renderScheduleWeekStrip(selected) {
   strip.querySelector(".sched-week.active")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
-// Reuse Gameday's live (clock-aware) odds so the same matchup never shows two different win chances.
-function getGamedayLiveOdds(game) {
-  const league = state.activeLeague;
-  if (!league || game.awayId === null) return null;
-  const entry = (window.FFOGameday?.data?.leagues || []).find(item => item.key === `${league.provider}:${league.leagueId}`);
-  if (!entry || !Number.isFinite(entry.winPct) || !entry.me || !entry.opp) return null;
-  const me = String(entry.me.teamId), opp = String(entry.opp.teamId);
-  if (game.homeId === me && game.awayId === opp) return Math.round(entry.winPct);
-  if (game.homeId === opp && game.awayId === me) return Math.round(100 - entry.winPct);
-  return null;
+// This week's set lineups and win chance, the same on every page. Null for other weeks, which only have projected best lineups.
+function getScheduleLive(game, week) {
+  return week === Number(state.week) && game.awayId !== null ? getMatchupOdds(game.homeId, game.awayId) : null;
 }
 
 function renderScheduleGame(game, week, projections, myId) {
   const home = state.managers.find(team => String(team.rosterId) === game.homeId);
   const away = game.awayId === null ? null : state.managers.find(team => String(team.rosterId) === game.awayId);
-  const a = projections ? getScheduleTeamProjection(home, week, projections) : null;
-  const b = projections && away ? getScheduleTeamProjection(away, week, projections) : null;
+  const live = getScheduleLive(game, week);
+  const a = live ? live.a.projected : projections ? getScheduleTeamProjection(home, week, projections) : null;
+  const b = live ? live.b.projected : projections && away ? getScheduleTeamProjection(away, week, projections) : null;
   const current = Number(state.week) || 0;
   const phase = week < current ? "final" : week === current ? "live" : "upcoming";
-  const hasScores = game.homePts !== null && game.homePts !== undefined && (game.awayPts !== null && game.awayPts !== undefined) && (game.homePts > 0 || game.awayPts > 0);
+  const underway = Boolean(live && (live.a.started || live.b.started));
+  const homePts = underway ? live.a.points : game.homePts, awayPts = underway ? live.b.points : game.awayPts;
+  const hasScores = homePts !== null && homePts !== undefined && awayPts !== null && awayPts !== undefined && (underway || homePts > 0 || awayPts > 0);
   const actual = hasScores && phase !== "upcoming";
-  const scoreA = actual ? game.homePts : a, scoreB = actual ? game.awayPts : b;
-  const liveOdds = phase === "live" ? getGamedayLiveOdds(game) : null;
-  const pct = liveOdds !== null ? liveOdds : a !== null && b !== null ? Math.round(computeHeadToHeadWinProb(a, b)) : null;
+  const scoreA = actual ? homePts : a, scoreB = actual ? awayPts : b;
+  const pct = live ? (live.pct === null ? null : Math.round(live.pct)) : a !== null && b !== null ? Math.round(computeHeadToHeadWinProb(a, b)) : null;
   const sideClass = (mine, other, odds) => {
     if (phase === "final" && actual) return mine > other ? " is-win" : mine < other ? " is-loss" : "";
     return odds !== null && odds > 50 ? " is-fav" : "";
@@ -155,11 +150,22 @@ function renderScheduleGame(game, week, projections, myId) {
   const fmt = value => value === null || value === undefined ? "—" : value.toFixed(1);
   const sub = proj => actual ? (phase === "final" ? "Final" : `proj ${fmt(proj)}`) : proj === null ? "no projection" : "projected";
   const isMine = myId !== undefined && [game.homeId, game.awayId].includes(String(myId));
-  const label = phase === "final" && actual ? "Final" : liveOdds !== null ? "Live odds" : phase === "live" && actual && pct !== null ? "Pregame odds" : phase === "live" && actual ? "Live" : pct !== null ? "Win odds" : "Matchup";
+  const label = phase === "final" && actual ? "Final" : phase === "live" && actual && pct !== null ? (underway ? "Live odds" : "Pregame odds") : phase === "live" && actual ? "Live" : pct !== null ? "Win odds" : "Matchup";
   const mid = !away ? '<div class="sched-mid"><span class="sched-phase">Bye</span></div>'
     : `<div class="sched-mid"><span class="sched-phase${phase === "live" && actual ? " is-live" : ""}">${label}</span>${pct !== null && !(phase === "final" && actual) ? `<div class="sched-odds" role="img" aria-label="${draftEscapeHtml(`${pct}% to ${100 - pct}% projected win odds`)}"><i style="width:${pct}%"></i></div><small>${pct}% · ${100 - pct}%</small>` : actual && phase === "final" ? `<small>${fmt(Math.abs(scoreA - scoreB))} margin</small>` : '<small>vs</small>'}</div>`;
   const side = (manager, id, score, proj, cls, where) => `<div class="sched-side is-${where}${cls}">${renderScheduleTeam(manager, id, week, projections)}<div class="sched-score"><b>${fmt(score)}</b><small>${sub(proj)}</small></div></div>`;
   return `<article class="league-matchup-card sched-game${isMine ? " is-mine" : ""}">${isMine ? '<span class="sched-mine-tag">Your matchup</span>' : ""}${side(home, game.homeId, scoreA, a, sideClass(scoreA, scoreB, pct), "home")}${mid}${away ? side(away, game.awayId, scoreB, b, sideClass(scoreB, scoreA, pct === null ? null : 100 - pct), "away") : '<div class="sched-side is-away is-empty"><strong>No opponent this week</strong></div>'}${game.note && game.note !== "Provider bye / unpaired" ? `<small class="sched-note">${draftEscapeHtml(game.note)}</small>` : ""}</article>`;
+}
+
+function renderScheduleGames({ games, week, projections, myId }) {
+  return `<div class="league-matchup-cards sched-list">${games.map(game => renderScheduleGame(game, week, projections, myId)).join("")}</div>`;
+}
+
+// Gameday's new scores redraw the current week in place, without loading the schedule again.
+function redrawLeagueSchedule() {
+  const view = getScheduleShareView(), results = document.getElementById("leagueScheduleResults");
+  if (!view || view.week !== Number(state.week) || !results?.querySelector(".sched-list") || results.getAttribute("aria-busy")) return;
+  results.innerHTML = renderScheduleGames(view);
 }
 
 const scheduleProjectionLoads = new Map();
@@ -270,9 +276,9 @@ async function loadLeagueSchedule(force = false) {
     const myId = manager?.rosterId;
     const ordered = [...games].sort((x, y) => Number([y.homeId, y.awayId].includes(String(myId))) - Number([x.homeId, x.awayId].includes(String(myId))) || Number(x.awayId === null) - Number(y.awayId === null));
     status.textContent = `${report.source}${report.issues.length ? ` · ${report.issues.join(" ")}` : ""}${projectionError ? ` · ${projectionError}` : ""}`;
-    results.innerHTML = games.length ? `<div class="league-matchup-cards sched-list">${ordered.map(game => renderScheduleGame(game, week, projections, myId)).join("")}</div>` : `<p class="draft-empty">No published matchup available${mine ? " for your selected team" : ""}. Future playoff opponents may not be assigned yet.</p>`;
-    setPageNote("scheduleNotes", games.length ? `<p class="comparison-note"><strong>League schedule.</strong> Week ${week} optimized active-roster projections, not your submitted lineup. Win odds are Fantasy Front Office's own model, so they can differ from Sleeper's in-app odds. Uses that week's Sleeper projections and supported scoring counters; ESPN totals use the reception preset, not all custom bonuses. Unknown schedules, missing player projections or unfilled starter slots withhold the total. Current Out/Doubtful players are excluded only in the selected current week; IR/PUP/Suspended remain excluded without a verified return date. No future recovery forecast is made.</p>` : "");
-    lastScheduleView = { context, week, games: ordered, projections };
+    results.innerHTML = games.length ? renderScheduleGames({ games: ordered, week, projections, myId }) : `<p class="draft-empty">No published matchup available${mine ? " for your selected team" : ""}. Future playoff opponents may not be assigned yet.</p>`;
+    setPageNote("scheduleNotes", games.length ? `<p class="comparison-note"><strong>League schedule.</strong> ${week === Number(state.week) ? "This week uses each team's set lineup, with points already scored, and the same win odds as Gameday. Other weeks use" : "Weeks other than the current one use"} each roster's best projected lineup. Win odds are Fantasy Front Office's own model, so they can differ from Sleeper's in-app odds. Uses that week's Sleeper projections and supported scoring counters; ESPN totals use the reception preset, not all custom bonuses. Unknown schedules, missing player projections or unfilled starter slots withhold the total. Current Out/Doubtful players are excluded only in the selected current week; IR/PUP/Suspended remain excluded without a verified return date. No future recovery forecast is made.</p>` : "");
+    lastScheduleView = { context, week, games: ordered, projections, myId };
     results.dataset.context = context;
     done();
   } catch (error) {

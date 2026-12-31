@@ -174,6 +174,7 @@
     return { points: actual, projected, variance, projectionEstimated: players.some(player => player.projectionBaseline), playing: players.filter(p => p.gameState === "in").length, toPlay: players.filter(p => p.gameState === "pre" && !INACTIVE_STATUSES.includes(p.injury)).length };
   }
 
+  // The only win chance formula for the current week. Other pages reach it through getMatchupOdds in app.js.
   function winProbability(me, opp) {
     if (!opp || me.projected === null || opp.projected === null) return null;
     const diff = me.projected - opp.projected;
@@ -182,7 +183,7 @@
     const z = diff / sd / Math.SQRT2;
     const t = 1 / (1 + 0.3275911 * Math.abs(z));
     const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-z * z);
-    return Math.min(99.5, Math.max(0.5, 50 * (1 + Math.sign(z) * y)));
+    return Math.min(99, Math.max(1, 50 * (1 + Math.sign(z) * y)));
   }
 
   function scoreSleeperProjection(stats, rules, position) {
@@ -283,7 +284,7 @@
           const st = roster.settings || {};
           return { id: roster.roster_id, wins: Number(st.wins) || 0, losses: Number(st.losses) || 0, ties: Number(st.ties) || 0, pf: (Number(st.fpts) || 0) + (Number(st.fpts_decimal) || 0) / 100 };
         }), mine.roster_id, league.settings?.playoff_teams);
-        return { ...base, leagueId: String(league.league_id), me, opp: oppRoster ? side(oppRoster) : null, standing, playoffStart: Number(league.settings?.playoff_week_start) || null, finalWeek: sleeperFinalWeek(league.settings),
+        return { ...base, leagueId: String(league.league_id), me, opp: oppRoster ? side(oppRoster) : null, sides: (rosters || []).filter(roster => (matchups || []).some(row => row.roster_id === roster.roster_id)).map(side), standing, playoffStart: Number(league.settings?.playoff_week_start) || null, finalWeek: sleeperFinalWeek(league.settings),
           pickup: {
             slots, rules, leagueType: Number(league.settings?.type) || 0, points: Object.assign({}, ...(matchups || []).map(row => row.players_points || {})),
             rosterLimit: (league.roster_positions || []).filter(slot => !["IR", "TAXI"].includes(slot)).length || Infinity,
@@ -412,7 +413,7 @@
     };
     const me = finishSide(league.me);
     const opp = finishSide(league.opp);
-    return { ...league, me, opp, winPct: winProbability(me, opp) };
+    return { ...league, me, opp, ...(league.sides ? { sides: league.sides.map(finishSide) } : {}), winPct: winProbability(me, opp) };
   }
 
   function buildAlerts(leagues) {
@@ -749,7 +750,7 @@
   function writeViewCache() {
     if (!persist || !gd.data) return;
     const height = document.getElementById("gamedayRoot")?.offsetHeight || 0;
-    try { localStorage.setItem(VIEW_CACHE_KEY, JSON.stringify({ data: { ...gd.data, projections: null }, height })); } catch {}
+    try { localStorage.setItem(VIEW_CACHE_KEY, JSON.stringify({ data: { ...gd.data, projections: null, leagues: gd.data.leagues.map(({ sides, ...league }) => league) }, height })); } catch {}
   }
 
   function restoreViewCache() {
