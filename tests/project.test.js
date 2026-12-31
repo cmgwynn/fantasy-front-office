@@ -212,10 +212,8 @@ test("phone landscape layout and player chart provide responsive reading afforda
   assert.match(css, /\.body-layout \{ flex-direction:row;/, "Landscape layout must keep navigation beside the content.");
   assert.match(html, /id="analyticsChartHelp"/, "Chart should explain how to read its plotted points.");
   assert.match(html, /class="analytics-chart" role="img"/, "Chart should have an accessible description.");
-  assert.match(app, /chartPoints\.filter\(point => point\.rank < 10\)/, "Only the top ten ranked players should receive chart labels to limit overlap.");
-  assert.doesNotMatch(app, /if \(rank >= 10\)/, "Lower-ranked players must retain team logos, not anonymous dots.");
-  assert.match(app, /layoutAnalyticsMarkers\(pool\.map/, "Chart logos must be laid out with collision avoidance.");
-  assert.match(html, /Connectors link separated logos to exact data points/, "Displaced markers must explain their exact plotted values.");
+  assert.match(app, /FFOAnalyticsChart\.draw\(/, "The chart must use the shared layout, which keeps faces and names apart.");
+  assert.match(app, /FFOAnalyticsChart\.describe\(/, "The page must explain moved faces, dots and missing players.");
 });
 
 test("connected layout and page hierarchy avoid redundant introductory cards", () => {
