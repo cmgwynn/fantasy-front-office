@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-player-cards-3" />
+  <link rel="stylesheet" href="styles.css?v=20261231-card-layout-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -682,7 +682,7 @@
         <div><h2>Player Cards</h2></div>
         <span id="cardsWeek" class="badge badge-green"></span>
       </div>
-      <p class="tool-intro-copy">See who gets the work at each position, what they are up against, and who is worth picking up. The boxes cover each team's last four games.</p>
+      <p class="tool-intro-copy">See who gets the work at each position, what they are up against, and who is worth picking up. Recent work covers each team's last four games.</p>
       <div id="cardsTabs" class="cards-tabs" role="tablist" aria-label="Position">
         <button type="button" role="tab" id="cardsTabRB" class="is-RB" data-cards-view="RB" aria-controls="cardsResults" aria-selected="true">RB</button>
         <button type="button" role="tab" id="cardsTabWR" class="is-WR" data-cards-view="WR" aria-controls="cardsResults" aria-selected="false" tabindex="-1">WR</button>
@@ -693,6 +693,10 @@
         <p><strong>See your players here.</strong> Connect your league for projected points in your scoring and your players ranked against free agents. It's free and needs no password.</p>
         <button type="button" class="btn-builder-action" data-open-connections data-return-tool="tab-cards">Connect a league</button>
       </section>
+      <div id="cardsLayout" class="tool-family cards-layout" role="group" aria-label="Layout" data-cards-for="RB WR TE">
+        <button type="button" data-cards-layout="CARDS" aria-pressed="true">Cards</button>
+        <button type="button" data-cards-layout="RANK" aria-pressed="false">Ranking</button>
+      </div>
       <div class="comparison-controls" data-cards-for="RB WR TE">
         <label for="cardsShow">Show<select id="cardsShow"><option value="FREE">My players, opponent and free agents</option><option value="MINE">My players only</option><option value="ALL" selected>Every team</option></select></label>
         <label for="cardsSort">Rank by<select id="cardsSort"><option value="week">This week</option><option value="rest">Rest of season</option><option value="work">Recent work</option></select></label>
@@ -708,7 +712,7 @@
         <p class="comparison-note" data-cards-for="RB TEAM"><strong>TD chance</strong> is our estimate of a rushing or receiving touchdown. It turns the team's implied points into expected touchdowns, then splits them by where on the field each back has been getting the ball, with recent games counting more. It is not a sportsbook price. <span id="backfieldBacktest"></span></p>
         <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>TD chance</strong> for receivers and tight ends is our estimate of a rushing or receiving touchdown. It splits the team's expected touchdowns mostly by target volume, partly by where on the field the targets come. It is not a sportsbook price. <span id="downfieldBacktest"></span></p>
         <p class="comparison-note" data-cards-for="RB TEAM"><strong>Chances</strong> are carries plus targets, not snaps. Snaps and routes by down are not published for free this season. Rows with fewer than 10 plays are marked, because they say little about a role.</p>
-        <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>Targets</strong> and <strong>Air yards</strong> are the player's share of the team's total over its last four games, counting only games they were active for. Air yards measure how far downfield the throws were aimed. <strong>Deep</strong> counts throws of 20 or more yards, and <strong>End zone</strong> counts throws into it. Snaps and routes are not published for free this season.</p>
+        <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>Targets</strong> and <strong>Air yards</strong> in the ranking are the player's share of the team's total over its last four games, counting only games they were active for. Air yards measure how far downfield the throws were aimed. <strong>Deep</strong> counts throws of 20 or more yards, and <strong>End zone</strong> counts throws into it. On the cards, each bar splits the team's work by player, and rows with fewer than 10 targets are marked because they say little about a role. Snaps and routes are not published for free this season.</p>
         <p class="comparison-note" data-cards-for="RB TEAM"><strong>Role labels</strong> look at carries plus targets in every game a player was active for. <b>One-week spike</b> means only one starter-sized game (8 or more) in the last three, from someone who was not getting that work before. <b>Lasting role</b> means at least three of the last four. <b>Growing role</b> means the last three were well above what came before; part of that usually fades. <b>Up-and-down role</b> means enough work on average, but not every week. <span id="backfieldRoleCheck"></span></p>
         <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>Role labels</strong> look at targets in every game a player was active for. <b>One-week spike</b> means only one starter-sized game (4 or more) in the last three, from someone who was not getting that work before. <b>Lasting role</b> means at least three of the last four. <b>Growing role</b> means the last three were well above what came before; part of that usually fades. <b>Up-and-down role</b> means enough work on average, but not every week. <span id="downfieldRoleCheck"></span></p>
         <p class="comparison-note"><strong>Pickup advice</strong> comes from Waiver Planner, so both tools give the same answer. Check waivers and kickoff times in your league app before you move.</p>
@@ -1255,30 +1259,30 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-player-cards-3"></script>
-<script src="monetization-config.js?v=20261231-player-cards-3"></script>
-<script src="data-fetch.js?v=20261231-player-cards-3"></script>
-<script src="scoring.js?v=20261231-player-cards-3"></script>
-<script src="demo-league.js?v=20261231-player-cards-3"></script>
-<script src="league-records.js?v=20261231-player-cards-3"></script>
-<script src="weekly-recap.js?v=20261231-player-cards-3"></script>
-<script src="season-wrapped.js?v=20261231-player-cards-3"></script>
-<script src="workspace-backup.js?v=20261231-player-cards-3"></script>
-<script src="playoff-simulator.js?v=20261231-player-cards-3"></script>
-<script src="weekly-matchups.js?v=20261231-player-cards-3"></script>
-<script src="backfield-cards.js?v=20261231-player-cards-3"></script>
-<script src="downfield-cards.js?v=20261231-player-cards-3"></script>
-<script src="player-ranks.js?v=20261231-player-cards-3"></script>
-<script src="analytics-chart.js?v=20261231-player-cards-3"></script>
-<script src="share-cards.js?v=20261231-player-cards-3"></script>
-<script src="feedback.js?v=20261231-player-cards-3"></script>
-<script src="playoff-push.js?v=20261231-player-cards-3"></script>
-<script src="pickup-planner.js?v=20261231-player-cards-3"></script>
-<script src="waiver-day.js?v=20261231-player-cards-3"></script>
-<script src="league-schedule.js?v=20261231-player-cards-3"></script>
-<script src="usage-metrics.js?v=20261231-player-cards-3"></script>
-<script src="app.js?v=20261231-player-cards-3"></script>
-<script src="release-updates.js?v=20261231-player-cards-3"></script>
-<script src="gameday.js?v=20261231-player-cards-3"></script>
+<script src="pwa.js?v=20261231-card-layout-1"></script>
+<script src="monetization-config.js?v=20261231-card-layout-1"></script>
+<script src="data-fetch.js?v=20261231-card-layout-1"></script>
+<script src="scoring.js?v=20261231-card-layout-1"></script>
+<script src="demo-league.js?v=20261231-card-layout-1"></script>
+<script src="league-records.js?v=20261231-card-layout-1"></script>
+<script src="weekly-recap.js?v=20261231-card-layout-1"></script>
+<script src="season-wrapped.js?v=20261231-card-layout-1"></script>
+<script src="workspace-backup.js?v=20261231-card-layout-1"></script>
+<script src="playoff-simulator.js?v=20261231-card-layout-1"></script>
+<script src="weekly-matchups.js?v=20261231-card-layout-1"></script>
+<script src="backfield-cards.js?v=20261231-card-layout-1"></script>
+<script src="downfield-cards.js?v=20261231-card-layout-1"></script>
+<script src="player-ranks.js?v=20261231-card-layout-1"></script>
+<script src="analytics-chart.js?v=20261231-card-layout-1"></script>
+<script src="share-cards.js?v=20261231-card-layout-1"></script>
+<script src="feedback.js?v=20261231-card-layout-1"></script>
+<script src="playoff-push.js?v=20261231-card-layout-1"></script>
+<script src="pickup-planner.js?v=20261231-card-layout-1"></script>
+<script src="waiver-day.js?v=20261231-card-layout-1"></script>
+<script src="league-schedule.js?v=20261231-card-layout-1"></script>
+<script src="usage-metrics.js?v=20261231-card-layout-1"></script>
+<script src="app.js?v=20261231-card-layout-1"></script>
+<script src="release-updates.js?v=20261231-card-layout-1"></script>
+<script src="gameday.js?v=20261231-card-layout-1"></script>
 </body>
 </html>
