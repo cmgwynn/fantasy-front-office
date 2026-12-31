@@ -24,6 +24,35 @@
   // Under a point of edge, the higher projection has won 52% of the time, which is no reason to change a lineup.
   const worthSwitching = (gain, inStatus, outStatus) => edge(gain, inStatus, outStatus) >= 1;
 
+  // Where a player's score usually lands: 6 weeks in 10 between the two, 2 below, 2 above. As shares of the projection, from
+  // 13,600 games projected 6+ in 2021 to Week 16 of 2026 (half PPR). A player's own season range predicted the next week worse.
+  const USUAL_RANGE = {
+    QB: [[13.5, 0.5, 1.38], [19, 0.53, 1.18]],
+    RB: [[7.5, 0.33, 1.59], [10.5, 0.45, 1.52], [13.5, 0.52, 1.48], [17, 0.5, 1.36]],
+    WR: [[7.5, 0.29, 1.57], [10.5, 0.4, 1.47], [13.5, 0.46, 1.44], [17, 0.5, 1.36]],
+    TE: [[7.5, 0.34, 1.5], [10.5, 0.41, 1.43], [13.5, 0.51, 1.26]]
+  };
+  function usualRange(position, points) {
+    const steps = USUAL_RANGE[position];
+    if (!steps || !(points >= 6)) return null;
+    const next = steps.findIndex(step => step[0] >= points), high = steps[next < 0 ? steps.length - 1 : next], low = steps[Math.max(0, (next < 0 ? steps.length : next) - 1)];
+    const share = high[0] === low[0] ? 0 : (points - low[0]) / (high[0] - low[0]);
+    const at = index => points * (low[index] + (high[index] - low[index]) * share);
+    return { floor: at(1), ceiling: at(2) };
+  }
+
+  // Running backs in one lineup who share an NFL team. This never changes a call: in 457 such pairs since 2021, both projected
+  // 8+, the two scores did not move against each other (correlation 0.02) and the pair scored as much as backs on two teams.
+  function sharedBacks(players) {
+    const teams = new Map();
+    players.filter(player => player?.position === "RB" && player.team && player.team !== "FA").forEach(player => teams.set(player.team, [...(teams.get(player.team) || []), player]));
+    return [...teams].filter(([, backs]) => backs.length > 1).map(([team, backs]) => ({ team, backs }));
+  }
+  const teamName = team => typeof NFL_TEAM_NAMES === "undefined" ? team : (NFL_TEAM_NAMES[team] || team).split(" ").pop();
+  // One wording for My Roster, Lineup Optimizer and GM Inbox.
+  const sharedBacksText = ({ team, backs }) => ({ title: `${backs.map(back => back.name).join(" and ")} share the ${teamName(team)}' carries`,
+    detail: "Starting both is fine. Their projections already split the work, and since 2021 pairs like this scored as much as backs from two teams." });
+
   // The best lineup without coin flips: a bench player only takes a spot with a point of edge or when the starter cannot play.
   // solve(exclude) returns the best lineup as { slots, filled }, leaving out the ids in exclude. swapsIn(best) lists { id, forced, worth }.
   function settle(solve, swapsIn) {
@@ -75,8 +104,21 @@
   // hold players in (require), out (exclude) or in one slot (fixed: slot index to id). blocked says a player cannot be used this week at all.
   function plan({ starters, bench, solve, blocked = () => false, locked = () => false, kickoff = () => 0, replacedBy }) {
     const points = player => player && !blocked(player) ? Number(player.projectedPoints) || 0 : 0;
-    const best = solve(), inBest = new Map(best.filled.flatMap((player, index) => player ? [[String(player.id), index]] : []));
     const starting = new Set(starters.filter(Boolean).map(player => player.id));
+    const spots = lineup => new Map(lineup.filled.flatMap((player, index) => player ? [[String(player.id), index]] : []));
+    // A bench player who only ties a starter stays on the bench, so every call below talks about the lineup as it is set.
+    const ties = [];
+    let best = solve(), inBest = spots(best);
+    for (;;) {
+      const even = best.filled.flatMap((player, index) => {
+        const out = player && !starting.has(player.id) && !ties.includes(player.id) ? replacedBy(inBest, index) : null;
+        return out && !blocked(out) && points(player) - points(out) < MIN_GAIN ? [player.id] : [];
+      });
+      if (!even.length) break;
+      ties.push(...even);
+      best = solve({ exclude: ties });
+      inBest = spots(best);
+    }
     const swaps = best.filled.flatMap((player, index) => {
       if (!player || starting.has(player.id)) return [];
       const out = replacedBy(inBest, index) || null, gain = points(player) - points(out);
@@ -105,13 +147,13 @@
     // Bench players who nearly start. Holding one in shows who they would really push out.
     const pushed = new Set();
     const keeps = bench.filter(player => !handled.has(player.id) && !inBest.has(String(player.id)) && !locked(player) && points(player) > 0).flatMap(rival => {
-      const filled = solve({ require: [rival.id] }).filled, ids = new Set(filled.filter(Boolean).map(player => player.id));
+      const filled = solve({ require: [rival.id], exclude: ties.filter(id => id !== rival.id) }).filled, ids = new Set(filled.filter(Boolean).map(player => player.id));
       const player = best.filled.find(item => item && !ids.has(item.id));
       if (!ids.has(rival.id) || !player || locked(player) || handled.has(player.id)) return [];
       const gap = points(player) - points(rival);
       return gap < CLOSE_CALL ? [{ kind: "keep", player, out: rival, gain: gap, edge: Math.max(0, edge(gap, player.injuryStatus, rival.injuryStatus)) }] : [];
     }).sort((a, b) => a.gain - b.gain).filter(keep => !pushed.has(keep.player.id) && pushed.add(keep.player.id)).slice(0, MAX_KEEPS);
-    return { changes, flips, gaps, checks, keeps, gain: changes.reduce((total, change) => total + change.gain, 0) };
+    return { changes, flips, gaps, checks, keeps, shared: sharedBacks(chosen.filter(player => !blocked(player))).filter(pair => !pair.backs.every(locked)), gain: changes.reduce((total, change) => total + change.gain, 0) };
   }
 
   // Page part ---------------------------------------------------------------
@@ -162,11 +204,16 @@
   const kickoff = player => { const status = getPlayerGameDayStatus(player); return !status.locked && status.kickoff || 0; };
   const when = time => new Date(time).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(":00", "");
 
+  // The usual range of a player who has not kicked off, or null.
+  const rangeFor = player => isLocked(player) || cannotPlay(player) ? null : usualRange(player.position, player.projectedPoints);
+  const rangeText = player => { const range = rangeFor(player); return range ? `${range.floor.toFixed(0)} to ${range.ceiling.toFixed(0)}` : ""; };
+
   function face(player, verb, tone, log) {
     const logo = teamLogoUrl(player.team), game = getRosterGame(player), status = player.injuryStatus && player.injuryStatus !== "Healthy" ? player.injuryStatus : "";
     return `<div class="rw-player">${renderComparisonPortrait(player)}<div><small class="is-${tone}">${verb}</small><strong><span>${esc(player.name)}</span>${logo ? `<img src="${esc(logo)}" alt="${esc(player.team)}" onerror="this.replaceWith(this.alt)">` : ""}</strong>
       <small>${Number.isFinite(player.projectedPoints) ? `<b>${player.projectedPoints.toFixed(1)}</b> proj` : esc(player.position)}${game?.bye ? " · bye" : game ? ` · ${esc(game.opponent)} ${esc(game.when)}` : ""}${status ? ` · ${esc(status)}` : ""}</small>
-      ${log?.games ? `<small>Low ${log.low.toFixed(0)} · high ${log.high.toFixed(0)} · ${log.bad} bad week${log.bad === 1 ? "" : "s"} of ${log.games}</small>` : ""}</div></div>`;
+      ${rangeText(player) ? `<small>Floor <b>${rangeFor(player).floor.toFixed(0)}</b> · ceiling <b>${rangeFor(player).ceiling.toFixed(0)}</b></small>` : ""}
+      ${log?.games ? `<small>Season low ${log.low.toFixed(0)} · high ${log.high.toFixed(0)} · ${log.bad} bad week${log.bad === 1 ? "" : "s"} of ${log.games}</small>` : ""}</div></div>`;
   }
 
   // What backs each side, from the same numbers as Start or sit.
@@ -199,6 +246,7 @@
     const text = slotSwapText(swap);
     return `<li class="lc-check lc-slot"><p><b>${esc(text.title)}</b>${text.when ? ` before ${esc(text.when)}` : ""}. ${esc(text.detail)} Same points either way.</p></li>`;
   }
+  const sharedRow = pair => { const text = sharedBacksText(pair); return `<li class="lc-check lc-shared"><p><b>${esc(text.title)}.</b> ${esc(text.detail)}</p></li>`; };
   const gapRow = ({ slot, player }) => `<li>${player ? face(player, "Can't play", "drop") : `<div class="rw-player is-open"><div><small class="is-drop">Empty</small><strong>${esc(slotName(slot))} spot</strong></div></div>`}
       <div class="rw-player is-open"><div><small>Replacement</small><strong>Nobody</strong><small>Look at the waiver suggestions</small></div></div><div class="rw-value"><small class="lc-verdict is-must">Must do</small></div><div class="lc-why"></div></li>`;
 
@@ -206,7 +254,7 @@
   function closeCalls(calls, open) {
     const rows = [...calls.flips.map(flip => ({ ...flip, kind: "flip", player: flip.out, out: flip.player })), ...calls.keeps];
     if (!rows.length) return "";
-    return `<details class="lc-close"${open ? " open" : ""}><summary><b>Too close to change:</b> keep ${rows.map(call => `${esc(call.player.name)} over ${esc(call.out.name)}`).join(", ")}</summary><ol class="rw-moves">${rows.map(pairRow).join("")}</ol></details>`;
+    return `<details class="lc-close"${open ? " open" : ""}><summary><b>Too close to change:</b> keep ${rows.map(call => [call.player, call.out].map(player => `${esc(player.name)}${rangeText(player) ? ` (${rangeText(player)})` : ""}`).join(" over ")).join(", ")}</summary><ol class="rw-moves">${rows.map(pairRow).join("")}</ol></details>`;
   }
 
   function html(calls, { open = false } = {}) {
@@ -218,7 +266,7 @@
     const swap = calls.slotSwap;
     const headline = !todo && swap ? `<strong class="lc-todo">Right players, 1 spot swap to make</strong>${swap.deadline ? ` before ${esc(when(swap.deadline))}` : ""}` : todo ? `<strong class="lc-todo">${todo} change${todo === 1 ? "" : "s"} to make${calls.gain ? ` · +${calls.gain.toFixed(1)} points` : ""}</strong>${Number.isFinite(deadline) ? ` before ${esc(when(deadline))}` : ""}`
       : `<strong class="lc-set">✓ Your lineup is set</strong>${calls.checks.length ? `, with ${calls.checks.length} player${calls.checks.length === 1 ? "" : "s"} to check` : ""}`;
-    const rows = [...calls.gaps.map(gapRow), ...calls.changes.map(pairRow), ...(swap ? [slotRow(swap)] : []), ...calls.checks.map(checkRow)].join("");
+    const rows = [...calls.gaps.map(gapRow), ...calls.changes.map(pairRow), ...(swap ? [slotRow(swap)] : []), ...calls.checks.map(checkRow), ...calls.shared.map(sharedRow)].join("");
     return `<div class="rw-head"><h3>Start or sit</h3><span>${headline}${provider ? ` · <a href="${esc(provider)}" target="_blank" rel="noopener">Set it in your league</a>` : ""}</span>${link}</div>
       ${rows ? `<ol class="rw-moves">${rows}</ol>` : ""}
       ${closeCalls(calls, open)}`;
@@ -227,5 +275,5 @@
   // Marks for the roster table, so the change shows on the player's own row too.
   const marks = calls => new Map((calls?.changes || []).flatMap(call => [[call.player.id, "Start"], ...(call.out ? [[call.out.id, "Sit"]] : [])]));
 
-  return { verdict, worthSwitching, settle, slotSwap, slotSwapText, settledLineup, plan, forTeam, html, marks };
+  return { verdict, worthSwitching, usualRange, rangeFor, sharedBacks, sharedBacksText, settle, slotSwap, slotSwapText, settledLineup, plan, forTeam, html, marks };
 });
