@@ -14,6 +14,12 @@
     return 1 - Math.exp(-teamTouchdowns * backShare * shares[playerId] / total);
   }
 
+  // The top few on a card, keeping the selected roster's players when there are more.
+  function pickShown(ranked, limit) {
+    const kept = new Set([...ranked.filter(player => player.live?.onRoster), ...ranked.filter(player => !player.live?.onRoster)].slice(0, limit));
+    return ranked.filter(player => kept.has(player));
+  }
+
   // lookup(sleeperId) returns the app's live { team, injuryStatus, projection, projectionLabel, onRoster, photo }, or null when no league is loaded.
   function summarize(data, code, lookup = () => null) {
     const team = data.teams[code];
@@ -27,8 +33,8 @@
     const shares = Object.fromEntries(active.map(player => [player.id, player.share]));
     const ids = active.map(player => player.id);
     active.forEach(player => { player.touchdownChance = touchdownChance({ ...team, shares }, player.id, ids); });
-    const shown = active.filter(player => player.recent?.all > 0 || player.live?.projection >= 3)
-      .sort((a, b) => (b.live?.projection ?? -1) - (a.live?.projection ?? -1) || (b.recent?.all || 0) - (a.recent?.all || 0) || b.touchdownChance - a.touchdownChance).slice(0, 3);
+    const shown = pickShown(active.filter(player => player.recent?.all > 0 || player.live?.projection >= 3)
+      .sort((a, b) => (b.live?.projection ?? -1) - (a.live?.projection ?? -1) || (b.recent?.all || 0) - (a.recent?.all || 0) || b.touchdownChance - a.touchdownChance), 3);
     const absent = players.filter(player => player.out && player.recent && player.recent.all >= 0.15 * team.totals.all);
     return { code, team, active, shown, absent };
   }
@@ -57,21 +63,25 @@
     return lines.slice(0, 4);
   }
 
-  function usageHtml(summary) {
-    const { totals, recentWeeks } = summary.team;
-    const names = summary.shown.filter(player => player.recent?.all > 0);
-    const rows = SITUATIONS.map(([key, label]) => {
-      const total = totals[key];
-      const parts = names.map((player, index) => ({ name: player.name, count: player.recent[key], slot: index + 1 }));
+  // One bar per kind of work, split by player. rows: [{ label, total, count(player), share }]; share rows are parts of 100.
+  function workHtml(subtitle, names, workRows) {
+    const rows = workRows.map(({ label, total, count: countOf, share }) => {
+      const parts = names.map((player, index) => ({ name: player.name, count: countOf(player), slot: index + 1 })), unit = share ? "%" : "";
       const others = total - parts.reduce((sum, part) => sum + part.count, 0);
       if (others > 0) parts.push({ name: "Others", count: others, slot: 0 });
-      const text = parts.filter(part => part.count).map(part => `${part.name} ${part.count}`).join(", ");
+      const text = parts.filter(part => part.count).map(part => `${part.name} ${part.count}${unit}`).join(", ");
       return `<div class="backfield-row${total < SMALL_SAMPLE ? " is-small" : ""}"><span>${escape(label)}</span><div class="backfield-bar" role="img" aria-label="${escape(`${label}: ${total ? text : "none"}`)}">${
-        parts.filter(part => part.count).map(part => `<i class="backfield-slot-${part.slot}" style="flex-grow:${part.count}" title="${escape(`${part.name}: ${part.count} of ${total}`)}">${part.count / total >= 0.12 ? part.count : ""}</i>`).join("")
-      }</div><small>${total}${total < SMALL_SAMPLE ? " · few plays" : ""}</small></div>`;
+        parts.filter(part => part.count).map(part => `<i class="backfield-slot-${part.slot}" style="flex-grow:${part.count}" title="${escape(`${part.name}: ${share ? `${part.count}%` : `${part.count} of ${total}`}`)}">${part.count / total >= 0.12 ? `${part.count}${unit}` : ""}</i>`).join("")
+      }</div><small>${share ? "share" : total}${total < SMALL_SAMPLE ? " · few plays" : ""}</small></div>`;
     }).join("");
     const legend = names.map((player, index) => `<span><i class="backfield-slot-${index + 1}"></i>${escape(player.name)}</span>`).join("") + `<span><i class="backfield-slot-0"></i>Others</span>`;
-    return `<h4>Who gets the work <small>carries + targets, weeks ${recentWeeks.join(", ")}</small></h4><div class="backfield-legend">${legend}</div>${rows}`;
+    return `<h4>Who gets the work <small>${escape(subtitle)}</small></h4><div class="backfield-legend">${legend}</div>${rows}`;
+  }
+
+  function usageHtml(summary) {
+    const { totals, recentWeeks } = summary.team;
+    return workHtml(`carries + targets, weeks ${recentWeeks.join(", ")}`, summary.shown.filter(player => player.recent?.all > 0),
+      SITUATIONS.map(([key, label]) => ({ label, total: totals[key], count: player => player.recent[key] })));
   }
 
   function matchupHtml(data, summary) {
@@ -93,16 +103,19 @@
     return role ? `<span class="role-tag is-${escape(role.role)}">${escape(ROLE_TEXT[role.role] || "")}</span>` : "";
   }
 
-  function cardHtml(data, summary, hasLeague) {
-    const facts = reads(data, summary);
-    const players = summary.shown.map(player => {
+  // extras is { tags, advice } HTML from Player Cards, which then says who owns the player instead of the line under the name.
+  function playerHtml(data, player, hasLeague, weekly, extras) {
       const status = player.live?.injuryStatus && !["Healthy", "Active"].includes(player.live.injuryStatus) ? ` · ${player.live.injuryStatus}` : "";
-      const weekly = player.recent ? `Chances by week: ${player.recent.byWeek.map(count => count ?? "out").join(", ")}` : "No chances in the last four games";
-      return `<li${player.live?.onRoster ? ' class="is-mine"' : ""}><span class="matchup-photo" aria-hidden="true">${escape(player.name.charAt(0))}${player.live?.photo ? `<img src="${escape(player.live.photo)}" alt="" loading="lazy" onerror="this.hidden=true">` : ""}</span>
-        <div><strong>${escape(player.name)}</strong><small>${player.live?.onRoster ? "Your roster · " : ""}${escape(weekly)}${escape(status)}</small>${roleHtml(data.roles?.[player.sleeperId])}</div>
+    return `<li${player.live?.onRoster ? ' class="is-mine"' : ""}><span class="matchup-photo" aria-hidden="true">${escape(player.name.charAt(0))}${player.live?.photo ? `<img src="${escape(player.live.photo)}" alt="" loading="lazy" onerror="this.hidden=true">` : ""}</span>
+        <div><strong>${escape(player.name)}</strong><small>${player.live?.onRoster && !extras ? "Your roster · " : ""}${escape(weekly)}${escape(status)}</small>${extras ? `<div class="rank-tags">${extras.tags}</div>${extras.advice}` : roleHtml(data.roles?.[player.sleeperId])}</div>
         ${hasLeague ? `<div class="backfield-number"><strong>${Number.isFinite(player.live?.projection) ? player.live.projection.toFixed(1) : "–"}</strong><small>${escape(player.live?.projectionLabel || "proj pts")}</small></div>` : ""}
-        <div class="backfield-number"><strong>${player.touchdownChance === null ? "–" : percent(player.touchdownChance)}</strong><small>TD chance</small></div></li>`;
-    }).join("");
+        <div class="backfield-number"><strong>${Number.isFinite(player.touchdownChance) ? percent(player.touchdownChance) : "–"}</strong><small>TD chance</small></div></li>`;
+  }
+
+  function cardHtml(data, summary, hasLeague, { extras = () => null, notes = [] } = {}) {
+    const facts = reads(data, summary).concat(notes);
+    const players = summary.shown.map(player => playerHtml(data, player, hasLeague,
+      player.recent ? `Chances by week: ${player.recent.byWeek.map(count => count ?? "out").join(", ")}` : "No chances in the last four games", extras(player))).join("");
     return `<article class="comparison-card backfield-card" data-backfield="${escape(summary.code)}"><h3>${escape(summary.code)} backfield <small>${Number.isFinite(summary.team.implied) ? `${summary.team.implied.toFixed(1)} implied points` : "No betting line yet"}</small></h3>
       <ul class="backfield-players">${players || "<li>No active back has recent work.</li>"}</ul>
       ${facts.length ? `<ul class="backfield-reads">${facts.map(line => `<li>${escape(line)}</li>`).join("")}</ul>` : ""}
@@ -164,7 +177,7 @@
     return data;
   }
 
-  const helpers = Object.freeze({ escape, percent, ordinal, gameHeading, venueText, weatherNote, roleHtml, ROLE_TEXT, OUT, SMALL_SAMPLE });
+  const helpers = Object.freeze({ escape, percent, ordinal, gameHeading, venueText, weatherNote, roleHtml, pickShown, playerHtml, workHtml, OUT, SMALL_SAMPLE });
   const api = Object.freeze({ helpers, cardHtml, touchdownChance, summarize, reads, render, describeSource, describeBacktest, validate });
   if (typeof window !== "undefined") window.FFOBackfields = api;
   if (typeof module !== "undefined") module.exports = api; // the nightly data build backtests this same formula

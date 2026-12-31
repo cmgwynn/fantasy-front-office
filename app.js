@@ -10100,7 +10100,7 @@ const cardFiles = {
   downfield: { file: "data/downfield.json", cards: () => FFODownfield }
 };
 Object.values(cardFiles).forEach(source => Object.assign(source, { data: null, load: null, error: "", loadedAt: 0 }));
-const playerCards = { view: "RB", limit: 24, lookup: () => null, hasLeague: false };
+const playerCards = { view: "RB", layout: "CARDS", limit: 24, lookup: () => null, hasLeague: false };
 const cardViewFiles = view => view === "RB" ? ["backfields"] : view === "TEAM" ? ["backfields", "downfield"] : ["downfield"];
 const cardPlanCache = { data: null, entry: null, plan: null };
 let cardLeaguesRequestedAt = 0;
@@ -10182,10 +10182,17 @@ function renderCardList(view, data, manager, owned) {
   const index = FFOPlayerRanks.indexPlayers(data, cardFiles[cardViewFiles(view)[0]].cards().summarize, lookup);
   const scope = hasLeague && ["MINE", "FREE"].includes(show) ? "mine" : "all";
   const inTeam = player => ["MINE", "FREE", "ALL"].includes(show) || player.team === show;
+  const asCards = playerCards.layout === "CARDS", cardOptions = { position: view, cards: cardFiles[cardViewFiles(view)[0]].cards(), lookup, hasLeague, limit: playerCards.limit / 4 };
+  if (!hasLeague && asCards) return FFOPlayerRanks.renderCards(data, { ...cardOptions, team: show === "ALL" ? "" : show });
   if (!hasLeague) {
     const players = [...index.entries()].filter(([, item]) => (item.player.position || "RB") === view)
       .map(([id, { player, code }]) => ({ id, name: player.name, position: view, team: code, points: null, photo: player.live?.photo, injury: player.live?.injuryStatus, mine: owned.has(id) })).filter(inTeam);
     return FFOPlayerRanks.render(data, players, { position: view, sort: "work", scope: "all", index, limit: playerCards.limit });
+  }
+  if (asCards) {
+    const players = getCardPlayers(view, owned, null, manager), includeAvailable = show === "FREE", { plan, note } = includeAvailable ? getCardPickupPlan(manager, data.week) : {};
+    const rows = scope === "mine" ? FFOPlayerRanks.rank(players, { position: view, scope, includeAvailable, plan, roles: data.roles }) : null;
+    return FFOPlayerRanks.renderCards(data, { ...cardOptions, rows, players, note, team: rows || show === "ALL" ? "" : show });
   }
   const rest = sortBy === "rest" ? getCardRestOfSeason() : {};
   if (rest.loading) return '<p class="comparison-note"><span class="load-spinner is-small" aria-hidden="true"></span> Loading projections for the rest of your season…</p>';
@@ -10225,6 +10232,8 @@ function renderPlayerCards() {
     if (selected) target.setAttribute("aria-labelledby", tab.id);
   });
   document.querySelectorAll("[data-cards-for]").forEach(element => { element.hidden = !element.dataset.cardsFor.split(" ").includes(view); });
+  document.querySelectorAll("[data-cards-layout]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.cardsLayout === playerCards.layout)));
+  document.getElementById("cardsSort").parentElement.hidden = playerCards.layout === "CARDS";
   const sources = cardViewFiles(view).map(key => cardFiles[key]), status = document.getElementById("cardsStatus");
   const league = state.activeLeague, error = sources.map(source => source.error).find(Boolean);
   document.getElementById("cardsConnect").hidden = Boolean(league);
@@ -10857,6 +10866,7 @@ function bindControlEvents() {
     ensurePlayerCards(tab.dataset.cardsView);
     tab.focus();
   });
+  document.getElementById("cardsLayout")?.addEventListener("click", event => { const button = event.target.closest("[data-cards-layout]"); if (button) { Object.assign(playerCards, { layout: button.dataset.cardsLayout, limit: 24 }); renderPlayerCards(); } });
   document.getElementById("cardsResults")?.addEventListener("click", event => { if (event.target.closest("[data-cards-more]")) { playerCards.limit += 24; renderPlayerCards(); } });
   // A game's cards are drawn when it is opened, so the Teams tab stays light on phones.
   document.getElementById("cardsResults")?.addEventListener("toggle", event => { if (event.target.open && event.target.dataset.game) fillCardGame(event.target); }, true);

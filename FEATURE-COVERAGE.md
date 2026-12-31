@@ -1277,6 +1277,10 @@ selected roster, this week's opponent and the best free agents, or every team, w
 numbers that matter at that position. The Teams tab opens a game to show the backfield and
 downfield cards described below. No league is needed for the every-team view.
 
+The position tabs open on Cards: one card per team for that position, in the original Backfield
+Cards layout (players, what stands out, who gets the work, matchup). Games with the person's own
+players come first. Ranking is the second layout, listing players one by one.
+
 Two things sit beside the projection and never change it:
 
 - Role flag: the last three games averaged 30%+ more or less work than the projection

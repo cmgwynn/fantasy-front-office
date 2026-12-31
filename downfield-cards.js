@@ -1,7 +1,7 @@
 // Downfield Cards: every team's receivers and tight ends, kept in separate sections because their usage and matchups differ.
 (() => {
   const backfields = typeof window !== "undefined" ? window.FFOBackfields : require("./backfield-cards.js");
-  const { escape, percent, ordinal, gameHeading, roleHtml, OUT, SMALL_SAMPLE } = backfields.helpers;
+  const { escape, percent, ordinal, gameHeading, roleHtml, pickShown, workHtml, OUT, SMALL_SAMPLE } = backfields.helpers;
   const POSITIONS = [["WR", "Wide receivers", 4], ["TE", "Tight ends", 2]];
   const PLURAL = { WR: "wide receivers", TE: "tight ends" };
 
@@ -17,7 +17,7 @@
     active.forEach(player => { player.touchdownChance = backfields.touchdownChance({ ...team, shares }, player.id, ids); });
     const ranked = active.filter(player => player.recent?.targets > 0 || player.live?.projection >= 3)
       .sort((a, b) => (b.live?.projection ?? -1) - (a.live?.projection ?? -1) || (b.recent?.targets || 0) - (a.recent?.targets || 0) || b.touchdownChance - a.touchdownChance);
-    return { code, team, active, shown: Object.fromEntries(POSITIONS.map(([position, , limit]) => [position, ranked.filter(player => player.position === position).slice(0, limit)])),
+    return { code, team, active, shown: Object.fromEntries(POSITIONS.map(([position, , limit]) => [position, pickShown(ranked.filter(player => player.position === position), limit)])),
       absent: players.filter(player => player.out && player.recent?.targetShare >= 0.12 && player.recent.targets >= 5) };
   }
 
@@ -84,6 +84,23 @@
       ${team.targets ? targetBar(summary) : ""}${matchupHtml(data, summary, position)}</article>`;
   }
 
+  // The Backfield Cards layout for one position: players, what stands out, who gets the work, and the matchup.
+  function positionCardHtml(data, summary, hasLeague, position, { extras = () => null, notes = [] } = {}) {
+    const { team, code } = summary, shown = summary.shown[position], working = shown.filter(player => player.recent?.targets > 0);
+    const facts = reads(data, summary, position).concat(notes);
+    const players = shown.map(player => backfields.helpers.playerHtml(data, player, hasLeague,
+      player.recent ? `Targets by week: ${player.recent.byWeek.map(count => count ?? "out").join(", ")}` : "No targets in the last four games", extras(player))).join("");
+    const work = [{ label: "All targets", total: team.targets, count: player => player.recent.targets },
+      { label: "Air yards", total: 100, share: true, count: player => Math.max(0, Math.round((player.recent.airShare || 0) * 100)) },
+      { label: "Deep, 20+ yards", total: team.deep, count: player => player.recent.deep },
+      { label: "Red zone", total: team.redZone || 0, count: player => player.recent.redZone || 0 },
+      { label: "End zone", total: team.endZone, count: player => player.recent.endZone }];
+    return `<article class="comparison-card backfield-card" data-downfield="${escape(code)}"><h3>${escape(code)} ${PLURAL[position]} <small>${Number.isFinite(team.implied) ? `${team.implied.toFixed(1)} implied points` : "No betting line yet"}${team.quarterback ? ` · QB ${escape(team.quarterback.name)}` : ""}</small></h3>
+      <ul class="backfield-players">${players || `<li>No active ${PLURAL[position].slice(0, -1)} has recent targets.</li>`}</ul>
+      ${facts.length ? `<ul class="backfield-reads">${facts.map(line => `<li>${escape(line)}</li>`).join("")}</ul>` : ""}
+      ${team.targets ? workHtml(`targets, weeks ${team.recentWeeks.join(", ")}`, working, work) : ""}${matchupHtml(data, summary, position)}</article>`;
+  }
+
   // filter: "ALL", "ROSTER" or a team code. position: "ALL", "WR" or "TE".
   function render(data, { filter = "ALL", position = "ALL", lookup, hasLeague = false } = {}) {
     const mine = summary => summary.absent.concat(summary.shown.WR, summary.shown.TE).some(player => player.live?.onRoster && (position === "ALL" || player.position === position));
@@ -105,7 +122,7 @@
     return data;
   }
 
-  const api = Object.freeze({ cardHtml, summarize, reads, render, describeBacktest, validate });
+  const api = Object.freeze({ cardHtml, positionCardHtml, summarize, reads, render, describeBacktest, validate });
   if (typeof window !== "undefined") window.FFODownfield = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

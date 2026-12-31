@@ -126,3 +126,23 @@ test("the published downfield file is complete and beats a flat guess", () => {
   }
   for (const key of ["WR", "TE"]) if (data.backtest[key]) assert.ok(data.backtest[key].brier < data.backtest[key].baselineBrier, `${key} estimate must beat a flat rate.`);
 });
+
+test("position cards group a team's players, put your games first and always include your own player", () => {
+  const data = read(), game = data.games.at(-1), code = game.home, wide = data.teams[code].players.filter(player => player.position === "WR" && player.sleeperId && player.rosterStatus === "ACT");
+  const own = wide.at(-1);
+  own.recent = own.recent || { ...wide[0].recent, targets: 1 };
+  const lookup = id => ({ onRoster: id === own.sleeperId, projection: null });
+  const summary = cards.summarize(data, code, lookup);
+  assert.ok(summary.shown.WR.length <= 4 && summary.shown.WR.some(player => player.sleeperId === own.sleeperId));
+  const other = data.games[0], rows = [
+    { id: "x", name: "Free Agent", team: other.away, rank: 1 },
+    { id: own.sleeperId, name: own.name, team: code, mine: true, rank: 2, advice: null }
+  ];
+  const html = ranks.renderCards(data, { position: "WR", cards, lookup, hasLeague: true, rows, players: rows });
+  assert.deepEqual([...html.matchAll(/data-downfield="(\w+)"/g)].map(match => match[1]), [code, other.away]);
+  assert.match(html, /is-mine[\s\S]*Your roster/);
+  assert.match(html, /Who gets the work[\s\S]*All targets[\s\S]*End zone/);
+  const everyone = ranks.renderCards(data, { position: "TE", cards, lookup: () => null, limit: 2 });
+  assert.equal([...everyone.matchAll(/data-downfield=/g)].length, 4);
+  assert.match(everyone, /tight ends[\s\S]*data-cards-more/);
+});
