@@ -71,6 +71,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-intel") window.FFOGameday?.activate();
   if (tabId === "tab-standings") renderStandingsTab();
   if (tabId === "tab-trade" && changed && isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
+  if (tabId === "tab-waiver") { window.FFOPickups?.render(); window.FFOWaiverDay?.render(); }
   renderDecisionDataStatus();
   renderContextBar();
   rememberWorkspaceSelection();
@@ -5013,6 +5014,7 @@ function renderWaiversTab() {
   state.waiverTargets = getWaiverCandidates(selectedManager, pf, waiverReviewPlayerId);
   state.waiverRankedTargets = mode ? getWaiverCandidates(selectedManager, pf, waiverReviewPlayerId, mode) : state.waiverTargets;
   renderWaiverNeeds(selectedManager, rosterNeeds.needs);
+  window.FFOPickups?.render();
   window.FFOWaiverDay?.render();
 
   const tbl = document.getElementById("waiverTbl");

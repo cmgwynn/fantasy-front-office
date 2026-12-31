@@ -1286,3 +1286,16 @@ a test fails if the estimate stops beating it.
 Not included: player prop lines (no free source allows a daily refresh of every game
 without a key), and snaps or routes by down (not published free for 2026). Counts are
 labeled as opportunities, and rows under 10 plays are marked.
+
+### Pickup planner
+
+Waiver Planner opens with "Best pickups this week": up to four add/drop moves for
+each connected Sleeper league, ranked by how much each raises that league's best
+legal lineup under its own scoring. Moves build on each other, starters such as a
+weak defense can be the drop, and a drop that costs nothing this week falls on the
+least valuable player. Players whose games started are never added or dropped. If most
+of a roster has no projection, advice is withheld instead of treating it as zero.
+It also shows backups, the opponent's best lineup and the free agent who would help
+the opponent most. ESPN and Yahoo leagues are listed as not covered, because free
+agents with league scoring are only loaded for Sleeper. Waiver status and claim
+timing are not verified, and nothing is submitted.

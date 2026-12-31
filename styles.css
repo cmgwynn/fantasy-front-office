@@ -1814,6 +1814,29 @@ button.gd-alert:disabled { cursor:default; opacity:1; }
 
 /* Waiver day across leagues */
 .waiver-day { display:flex; flex-direction:column; gap:12px; }
+.pk-leagues { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap:12px; align-items:start; }
+.pk-league { display:flex; flex-direction:column; gap:10px; min-width:0; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); }
+.pk-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.pk-head h4 { margin:0; font-size:16px; overflow-wrap:anywhere; }
+.pk-head a { flex:0 0 auto; font-size:13px; color:var(--accent); }
+.pk-total { margin:0; font-size:14px; color:var(--text-muted); }
+.pk-total b { font-size:20px; color:var(--text); }
+.pk-total b.is-good, .pk-gain { color:var(--good); }
+.pk-total small { display:block; margin-top:2px; font-size:13px; }
+.pk-moves, .pk-lineup { display:flex; flex-direction:column; gap:8px; margin:0; padding:0; list-style:none; }
+.pk-move { display:flex; gap:10px; padding:10px; border-radius:10px; background:var(--bg-panel); }
+.pk-rank { flex:0 0 auto; font-weight:800; color:var(--text-muted); }
+.pk-body { flex:1; min-width:0; }
+.pk-body p { margin:0 0 3px; font-size:13px; }
+.pk-body .pk-add { font-size:15px; }
+.pk-body small, .pk-why, .pk-backup { color:var(--text-muted); }
+.pk-gain { flex:0 0 auto; font-size:18px; }
+.pk-note { margin:0; font-size:13px; color:var(--text-muted); }
+.pk-note.is-warn { color:var(--warn); }
+.pk-league summary { cursor:pointer; padding:6px 0; font-size:13px; font-weight:700; }
+.pk-lineup li { display:flex; gap:10px; font-size:13px; }
+.pk-lineup span { flex:0 0 84px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; }
+.pk-lineup b { flex:1; min-width:0; }
 .wd-budgets { display:flex; gap:8px; overflow-x:auto; padding-bottom:2px; scrollbar-width:thin; }
 .wd-budget { display:flex; flex-direction:column; gap:2px; flex:0 0 auto; min-width:140px; max-width:200px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); }
 .wd-budget-league { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--text-muted); font-weight:700; }
