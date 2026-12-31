@@ -2754,7 +2754,7 @@ function updateProviderControls() {
 }
 
 function normalizeEspnRosterPositions(slotCounts = {}) {
-  const positionBySlot = { 0:"QB", 2:"RB", 3:"FLEX", 4:"WR", 5:"WR/TE", 6:"TE", 7:"FLEX", 16:"DEF", 17:"K", 20:"BN", 21:"IR", 23:"SUPER_FLEX" };
+  const positionBySlot = { 0:"QB", 2:"RB", 3:"WR/RB", 4:"WR", 5:"WR/TE", 6:"TE", 7:"SUPER_FLEX", 16:"DEF", 17:"K", 20:"BN", 21:"IR", 23:"FLEX" };
   return Object.entries(slotCounts).flatMap(([slot, count]) => Array.from({ length: Math.max(0, Number(count) || 0) }, () => positionBySlot[slot] || "BN"));
 }
 

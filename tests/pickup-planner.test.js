@@ -54,9 +54,20 @@ test("missing projections pause advice, and one unscored player is never dropped
   assert.deepEqual(result.unknown.map(player => player.id), ["mystery"]);
 });
 
-test("the opponent's best remaining free agent is offered as a block", () => {
+test("a block is worth only what the next free agent cannot replace, and startable reserves count for the opponent", () => {
   const opponent = team(roster().map(player => ({ ...player, id: `o${player.id}` })), ["oqb", "orb1", "owr1", "orb2", "odef"]);
-  const result = plan({ slots, team: team(), opponent, pool: [p("def2", "DEF", 12), p("def3", "DEF", 11)], rosterLimit: 6 });
+  const result = plan({ slots, team: team(), opponent, pool: [p("def2", "DEF", 12), p("def3", "DEF", 11), p("def4", "DEF", 8)], rosterLimit: 6 });
   assert.equal(result.opponent.total, 61);
   assert.equal(result.opponent.threat.add.id, "def3");
+  assert.equal(result.opponent.threat.gain, 3);
+  const reserve = [p("rq", "WR", 20, { injury: "Questionable" }), p("ro", "WR", 30, { injury: "IR" })];
+  const stacked = { ...opponent, roster: [...opponent.roster, ...reserve], reserve: ["rq", "ro"] };
+  assert.equal(plan({ slots, team: team(), opponent: stacked, pool: [p("def2", "DEF", 12)], rosterLimit: 6 }).opponent.total, 72);
+});
+
+test("a questionable starter's teammate is kept when another drop is free", () => {
+  const players = roster().map(player => player.id === "wr1" ? { ...player, injury: "Questionable", team: "DAL" } : player)
+    .concat(p("cover", "WR", 5, { team: "DAL", value: 1 }), p("other", "RB", 6, { value: 50 }));
+  const result = plan({ slots, team: team(players), pool: [p("x", "WR", 14)], rosterLimit: 8 });
+  assert.notEqual(result.moves[0].drop.id, "cover");
 });
