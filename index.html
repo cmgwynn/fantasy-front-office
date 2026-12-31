@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-phone-bar-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-weekly-recap-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -1051,16 +1051,19 @@
         <div id="gmInboxCompleted" class="gm-inbox-list"></div>
       </details>
     <details id="inboxRecap" class="gm-secondary">
-      <summary>League recap <span>Results worth knowing</span></summary>
+      <summary>Weekly recap <span>The story of the week, ready to share</span></summary>
       <div class="draft-heading">
-        <h3>League recap</h3>
+        <h3>Weekly recap</h3>
         <span id="newsletterLeagueBadge" class="newsletter-league-badge">No league selected</span>
+      </div>
+      <div class="recap-controls">
+        <label>League<select id="newsletterLeagueSelect" aria-label="Recap league"></select></label>
+        <label id="recapWeekLabel" hidden>Week<select id="recapWeekSelect" aria-label="Recap week"></select></label>
       </div>
       <article id="leagueNewsletterContent" class="league-newsletter-content"><p>Connect a league to see its recap.</p></article>
       <details class="gm-secondary">
-      <summary>Share &amp; saved recaps</summary>
+      <summary>Saved recaps</summary>
       <section class="portfolio-panel newsletter-controls-panel">
-        <label>League<select id="newsletterLeagueSelect" aria-label="Newsletter league"></select></label>
         <label>Saved issues<select id="newsletterArchiveSelect" aria-label="Saved newsletter issues"></select></label>
         <div id="newsletterArchiveMeta" class="draft-subtitle">Issues are saved separately for each league.</div>
         <div class="weekly-report-actions">
@@ -1283,29 +1286,30 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-phone-bar-1"></script>
-<script src="monetization-config.js?v=20261231-phone-bar-1"></script>
-<script src="data-fetch.js?v=20261231-phone-bar-1"></script>
-<script src="scoring.js?v=20261231-phone-bar-1"></script>
-<script src="demo-league.js?v=20261231-phone-bar-1"></script>
-<script src="league-records.js?v=20261231-phone-bar-1"></script>
-<script src="season-wrapped.js?v=20261231-phone-bar-1"></script>
-<script src="workspace-backup.js?v=20261231-phone-bar-1"></script>
-<script src="playoff-simulator.js?v=20261231-phone-bar-1"></script>
-<script src="weekly-matchups.js?v=20261231-phone-bar-1"></script>
-<script src="backfield-cards.js?v=20261231-phone-bar-1"></script>
-<script src="downfield-cards.js?v=20261231-phone-bar-1"></script>
-<script src="player-ranks.js?v=20261231-phone-bar-1"></script>
-<script src="analytics-chart.js?v=20261231-phone-bar-1"></script>
-<script src="share-cards.js?v=20261231-phone-bar-1"></script>
-<script src="feedback.js?v=20261231-phone-bar-1"></script>
-<script src="playoff-push.js?v=20261231-phone-bar-1"></script>
-<script src="pickup-planner.js?v=20261231-phone-bar-1"></script>
-<script src="waiver-day.js?v=20261231-phone-bar-1"></script>
-<script src="league-schedule.js?v=20261231-phone-bar-1"></script>
-<script src="usage-metrics.js?v=20261231-phone-bar-1"></script>
-<script src="app.js?v=20261231-phone-bar-1"></script>
-<script src="release-updates.js?v=20261231-phone-bar-1"></script>
-<script src="gameday.js?v=20261231-phone-bar-1"></script>
+<script src="pwa.js?v=20261231-weekly-recap-1"></script>
+<script src="monetization-config.js?v=20261231-weekly-recap-1"></script>
+<script src="data-fetch.js?v=20261231-weekly-recap-1"></script>
+<script src="scoring.js?v=20261231-weekly-recap-1"></script>
+<script src="demo-league.js?v=20261231-weekly-recap-1"></script>
+<script src="league-records.js?v=20261231-weekly-recap-1"></script>
+<script src="weekly-recap.js?v=20261231-weekly-recap-1"></script>
+<script src="season-wrapped.js?v=20261231-weekly-recap-1"></script>
+<script src="workspace-backup.js?v=20261231-weekly-recap-1"></script>
+<script src="playoff-simulator.js?v=20261231-weekly-recap-1"></script>
+<script src="weekly-matchups.js?v=20261231-weekly-recap-1"></script>
+<script src="backfield-cards.js?v=20261231-weekly-recap-1"></script>
+<script src="downfield-cards.js?v=20261231-weekly-recap-1"></script>
+<script src="player-ranks.js?v=20261231-weekly-recap-1"></script>
+<script src="analytics-chart.js?v=20261231-weekly-recap-1"></script>
+<script src="share-cards.js?v=20261231-weekly-recap-1"></script>
+<script src="feedback.js?v=20261231-weekly-recap-1"></script>
+<script src="playoff-push.js?v=20261231-weekly-recap-1"></script>
+<script src="pickup-planner.js?v=20261231-weekly-recap-1"></script>
+<script src="waiver-day.js?v=20261231-weekly-recap-1"></script>
+<script src="league-schedule.js?v=20261231-weekly-recap-1"></script>
+<script src="usage-metrics.js?v=20261231-weekly-recap-1"></script>
+<script src="app.js?v=20261231-weekly-recap-1"></script>
+<script src="release-updates.js?v=20261231-weekly-recap-1"></script>
+<script src="gameday.js?v=20261231-weekly-recap-1"></script>
 </body>
 </html>

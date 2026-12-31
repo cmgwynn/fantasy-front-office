@@ -6093,12 +6093,64 @@ function buildNewsletterNextWeekWatch(manager) {
     : [`Check ${manager.teamName}'s Week ${nextWeek} byes and injury status before setting the lineup.`];
 }
 
+const leaguePlayoffGames = new Map();
+function getRecapGames(league = state.activeLeague) {
+  const key = getLeagueRecordsKey(league);
+  return [...(leagueRecordsCache.get(key)?.games || []), ...(leaguePlayoffGames.get(key) || [])];
+}
+let recapWeek = { league: "", week: null };
+function getRecapWeek(league, games) {
+  return recapWeek.league === getLeagueRecordsKey(league) && games.some(game => game.week === recapWeek.week) ? recapWeek.week : null;
+}
+
+// The story for the open league: the week picked in the recap, or the latest completed one.
+function getRecapStory() {
+  const league = state.activeLeague;
+  const games = league ? getRecapGames(league) : [];
+  if (!games.length) return null;
+  const managers = new Map(state.managers.map(manager => [String(manager.rosterId), splitTeamLabel(manager)[0]]));
+  const latest = Math.max(...games.map(game => game.week));
+  const week = getRecapWeek(league, games) ?? latest;
+  const showNext = week === latest && Number(state.week) === week + 1 && state.currentMatchupsKey === getCurrentMatchupScoreKey();
+  const selected = state.managers[Number(document.getElementById("teamSelect")?.value || "0")];
+  return window.FFORecap.build({
+    games, week, teamId: selected?.rosterId ?? null, name: id => managers.get(String(id)) || `Team ${id}`,
+    next: showNext ? getNormalizedCurrentMatchups().filter(game => managers.has(String(game.homeId)) && managers.has(String(game.awayId))) : []
+  });
+}
+
+function renderRecapStory(story) {
+  if (!story) return "";
+  const esc = draftEscapeHtml;
+  return `<section class="recap-story"><h4>${esc(story.headline)}</h4><p>${esc(story.lead)}</p>
+    ${story.yours ? `<p class="recap-yours"><b>Your week.</b> ${esc(story.yours)}</p>` : ""}
+    <h5>Scores</h5><ul>${story.games.map(game => `<li>${esc(game.text)}</li>`).join("")}</ul>
+    ${story.stories.length ? `<h5>Storylines</h5>${story.stories.map(item => `<p><b>${esc(item.title)}.</b> ${esc(item.text)}</p>`).join("")}` : ""}
+    ${story.upNext.length ? `<h5>Next up</h5><ul>${story.upNext.map(item => `<li>${esc(item.text)}</li>`).join("")}</ul>` : ""}
+    <div class="recap-share"><button type="button" class="connect-button" data-recap-share-text>Share story</button><button type="button" class="btn-builder-action" data-share-card="recap">Share as image</button></div>
+    <p class="comparison-note" role="status" data-recap-share-status></p></section>`;
+}
+
+document.addEventListener("click", async event => {
+  if (!event.target.closest("[data-recap-share-text]")) return;
+  const story = getRecapStory();
+  if (!story) return;
+  const text = window.FFORecap.toText(story, state.activeLeague.name);
+  const status = document.querySelector("[data-recap-share-status]");
+  try {
+    if (navigator.share) { await navigator.share({ text }); status.textContent = "Shared."; }
+    else { await navigator.clipboard.writeText(text); status.textContent = "Copied. Paste it in your group chat."; }
+  } catch (error) {
+    if (error?.name !== "AbortError") status.textContent = "Sharing was blocked by the browser. Try Share as image.";
+  }
+});
+
 function buildLeagueNewsletterIssue() {
   const league = state.activeLeague;
   if (!league || !state.managers.length) return null;
   const record = leagueRecordsCache.get(getLeagueRecordsKey(league));
-  const completed = record?.games || [];
-  const latestWeek = completed.length ? Math.max(...completed.map(game => game.week)) : null;
+  const completed = getRecapGames(league);
+  const latestWeek = completed.length ? getRecapWeek(league, completed) ?? Math.max(...completed.map(game => game.week)) : null;
   const recent = completed.filter(game => game.week === latestWeek);
   const name = id => state.managers.find(manager => String(manager.rosterId) === String(id))?.teamName || `Team ${id}`;
   const games = recent.map(game => ({ ...game, homeName: name(game.homeId), awayName: name(game.awayId) }));
@@ -6150,7 +6202,7 @@ function renderNewsletterIssue(issue, isSaved = false) {
     return `<li><div><strong>${draftEscapeHtml(game.homeName)}</strong><span>${game.homeScore.toFixed(1)}</span></div><div><strong>${draftEscapeHtml(game.awayName)}</strong><span>${game.awayScore.toFixed(1)}</span></div><small>${issue.recapVersion === 2 ? `Week ${game.week} · Final` : "Archived score; final status unverified"}</small></li>`;
   }).join("") : `<li class="newsletter-empty">Matchups are not available for this week.</li>`;
   const standings = issue.standings.map((team, index) => `<tr><td>${index + 1}</td><td>${draftEscapeHtml(team.teamName)}</td><td>${draftEscapeHtml(team.record)}</td><td>${team.pointsFor.toFixed(1)}</td><td>${team.pointsAgainst.toFixed(1)}</td></tr>`).join("");
-  content.innerHTML = `<p class="comparison-note">${draftEscapeHtml(issue.coverageLabel || "Legacy archive · final status unverified")}${isSaved ? " · archived" : ""}</p><section class="newsletter-brief"><ul>${issue.summary.slice(0, 3).map(line => `<li>${draftEscapeHtml(line)}</li>`).join("")}</ul></section><p class="comparison-note">${draftEscapeHtml(new Date(issue.generatedAt).toLocaleString())}</p><details class="gm-secondary"><summary>Scores, standings &amp; source</summary><p class="comparison-note">${draftEscapeHtml(issue.source || "Archived legacy issue; final scores were not verified.")}</p><ol class="newsletter-games">${games}</ol><p class="comparison-note">Loaded standings, ordered by wins then points for; provider tiebreakers may differ.</p><div class="table-wrap"><table class="newsletter-standings"><thead><tr><th>#</th><th>Team</th><th>Record</th><th>PF</th><th>PA</th></tr></thead><tbody>${standings}</tbody></table></div></details>`;
+  content.innerHTML = `<p class="comparison-note">${draftEscapeHtml(issue.coverageLabel || "Legacy archive · final status unverified")}${isSaved ? " · archived" : ""}</p>${isSaved ? "" : renderRecapStory(getRecapStory())}<section class="newsletter-brief"${!isSaved && getRecapStory() ? " hidden" : ""}><ul>${issue.summary.slice(0, 3).map(line => `<li>${draftEscapeHtml(line)}</li>`).join("")}</ul></section><details class="gm-secondary"><summary>Scores, standings &amp; source</summary><p class="comparison-note">${draftEscapeHtml(issue.source || "Archived legacy issue; final scores were not verified.")}</p><ol class="newsletter-games">${games}</ol><p class="comparison-note">Loaded standings, ordered by wins then points for; provider tiebreakers may differ.</p><div class="table-wrap"><table class="newsletter-standings"><thead><tr><th>#</th><th>Team</th><th>Record</th><th>PF</th><th>PA</th></tr></thead><tbody>${standings}</tbody></table></div></details>`;
   if (status) status.textContent = isSaved ? `Viewing archived Week ${issue.week} · ${issue.season}.` : "Current recap. Save to keep a copy; update after syncing your league.";
 }
 
@@ -6172,6 +6224,12 @@ function renderLeagueNewsletter() {
   const activeIndex = state.leagues.indexOf(state.activeLeague);
   leagueSelect.value = previousLeague === String(activeIndex) ? previousLeague : String(activeIndex);
   if (badge) badge.textContent = state.activeLeague.name;
+  const weekSelect = document.getElementById("recapWeekSelect");
+  const recapGames = getRecapGames();
+  const recapWeeks = window.FFORecap.weeks(recapGames);
+  document.getElementById("recapWeekLabel").hidden = recapWeeks.length < 2;
+  weekSelect.innerHTML = recapWeeks.map(week => `<option value="${week}">Week ${week}</option>`).join("");
+  if (recapWeeks.length) weekSelect.value = String(getRecapWeek(state.activeLeague, recapGames) ?? recapWeeks[0]);
   const archive = getNewsletterArchive();
   const leagueKey = getNewsletterLeagueKey();
   const savedIssues = Object.values(archive[leagueKey] || {}).sort((a, b) => (Number(b.week) - Number(a.week)) || String(b.generatedAt).localeCompare(String(a.generatedAt)));
@@ -9396,6 +9454,16 @@ async function fetchLeagueRecords(league, teamIds) {
         }
       }));
     }
+    // Records stay regular season only. The weekly recap also covers completed playoff weeks.
+    const playoffs = [];
+    await Promise.all(Array.from({ length: Math.max(0, completedWeek - regularEnd) }, async (_, index) => {
+      const week = regularEnd + 1 + index;
+      try {
+        const rows = await fetchJson(`https://api.sleeper.app/v1/league/${league.leagueId}/matchups/${week}`);
+        playoffs.push(...FFORecords.normalizeSleeperWeek(rows, week).filter(game => teamIds.has(game.homeId) && teamIds.has(game.awayId) && game.homeScore + game.awayScore > 0));
+      } catch { /* The recap keeps the weeks that did load. */ }
+    }));
+    leaguePlayoffGames.set(key, playoffs);
     sleeperWeekRows.set(key, lineups.sort((a, b) => a.week - b.week));
     leagueRecordsCache.set(key, {
       games: FFORecords.validateGames(games), source: "Sleeper completed regular-season matchup scores",
@@ -10556,6 +10624,11 @@ function bindControlEvents() {
     leagueSelect.dispatchEvent(new Event("change", { bubbles: true }));
   });
   document.getElementById("newsletterArchiveSelect")?.addEventListener("change", renderLeagueNewsletter);
+  document.getElementById("recapWeekSelect")?.addEventListener("change", event => {
+    recapWeek = { league: getLeagueRecordsKey(), week: Number(event.target.value) };
+    document.getElementById("newsletterArchiveSelect").value = "current";
+    renderLeagueNewsletter();
+  });
   document.getElementById("inboxRecap")?.addEventListener("toggle", async event => {
     if (!event.currentTarget.open) return;
     renderLeagueNewsletter();
@@ -11212,6 +11285,15 @@ const TOOL_DEEP_LINKS = Object.freeze({
 });
 
 function applyToolDeepLink() {
+  if (new URLSearchParams(location.search).get("tool") === "recap" && state.activeLeague) {
+    if (activateTab("tab-newsletter")) {
+      renderGMInbox();
+      Promise.all([loadLeagueRecords(), window.FFOGameday?.ensureData()]).then(() => setTimeout(() => {
+        if (document.getElementById("tab-inbox").classList.contains("active")) document.getElementById("inboxRecap").scrollIntoView();
+      }, 300));
+    }
+    return;
+  }
   const tabId = TOOL_DEEP_LINKS[new URLSearchParams(location.search).get("tool")];
   if (!tabId || !document.querySelector(`.nav-btn[data-tab="${tabId}"]`)) return;
   if (!state.activeLeague && tabId !== "tab-connect" && !PUBLIC_TOOLS.has(tabId)) {
