@@ -25,7 +25,7 @@
   function emptyStore() { return { version: 1, sources: [], hidden: [] }; }
 
   function readStore() {
-    if (!persist) return memoryStore || (memoryStore = emptyStore());
+    if (!persist || memoryStore) return memoryStore || (memoryStore = emptyStore());
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
       if (saved && saved.version === 1 && Array.isArray(saved.sources)) return { version: 1, sources: saved.sources, hidden: Array.isArray(saved.hidden) ? saved.hidden : [] };
@@ -35,8 +35,9 @@
 
   function writeStore(store) {
     if (!persist) { memoryStore = store; return true; }
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); return true; }
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); memoryStore = null; return true; }
     catch (error) {
+      if (memoryStore) { memoryStore = store; return true; }
       // Yahoo payloads are the only large entries; keep the rest if storage is full.
       try {
         localStorage.setItem(STORE_KEY, JSON.stringify({ ...store, sources: store.sources.map(source => source.type === "yahoo" ? { ...source, payload: null } : source) }));
@@ -65,7 +66,11 @@
     const index = store.sources.findIndex(item => sourceKey(item) === key);
     if (index >= 0) store.sources[index] = { ...store.sources[index], ...clean };
     else store.sources.push(clean);
-    if (!writeStore(store)) throw new Error("The connection loaded but could not be saved on this browser.");
+    if (!writeStore(store)) {
+      // Keep the league usable for this visit when the browser blocks or runs out of storage.
+      memoryStore = store;
+      reportReloadWorkspaceError("Connected for this visit only. Your browser is blocking or out of storage, so you'll need to connect again next time.");
+    }
     gd.loadedAt = 0;
     renderSavedManager();
   }

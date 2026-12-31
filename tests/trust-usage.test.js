@@ -37,7 +37,7 @@ test("playoff labels never imply mathematical must-win, clinch or elimination", 
   }
 });
 
-function usageContext(consent, previousWeek, { us = false, privacy = false, beta = false, service = true, storageFails = false } = {}) {
+function usageContext(consent, previousWeek, { us = false, privacy = false, beta = false, service = true, storageFails = false, failures = 0 } = {}) {
   const values = new Map(consent ? [["fantasy-front-office:usage-consent:v1", consent === "no" ? "no" : "yes"]] : []);
   if (beta) values.set("fantasy-front-office:usage-beta-agreement:v1", "yes");
   if (previousWeek) values.set("fantasy-front-office:usage-consent:v1:last-visit", String(previousWeek));
@@ -45,10 +45,10 @@ function usageContext(consent, previousWeek, { us = false, privacy = false, beta
   const listeners = {};
   const choice = {};
   const controls = [{ id: "syncBtn", dataset: {}, setAttribute() {} }, { dataset: {}, setAttribute() {} }];
-  const nodes = { "[data-usage-connect-choice]": choice, ".usage-connect-heading": {}, ".usage-connect-status": {} };
-  const notice = { innerHTML: "", classList: { toggle() {} }, querySelector: selector => selector === "[data-usage-connect-choice]" && !notice.innerHTML ? null : nodes[selector] };
+  const nodes = { "[data-usage-connect-choice]": choice, ".usage-connect-heading": {}, ".usage-connect-status": {}, "[data-usage-retry]": {} };
+  const notice = { innerHTML: "", closest: () => null, classList: { toggle() {} }, querySelector: selector => selector === "[data-usage-connect-choice]" && !notice.innerHTML ? null : nodes[selector] };
   const context = {
-    window: {}, navigator: { globalPrivacyControl: privacy }, console, URLSearchParams, Date, Set,
+    window: { addEventListener() {} }, navigator: { globalPrivacyControl: privacy }, console, URLSearchParams, Date, Set, AbortController, setTimeout, clearTimeout,
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     document: {
       dispatchEvent() {}, getElementById: () => null, querySelector: () => ({ value: "sleeper" }),
@@ -58,6 +58,7 @@ function usageContext(consent, previousWeek, { us = false, privacy = false, beta
     localStorage: { getItem: key => values.get(key) || null, setItem: (key, value) => { if (storageFails) throw new Error("Storage blocked"); values.set(key, value); }, removeItem: key => { if (storageFails) throw new Error("Storage blocked"); values.delete(key); } },
     fetch: async (url, options) => {
       if (options.method === "POST") requests.push({ url, options });
+      else if (failures-- > 0) throw new Error("Load failed");
       return { ok: service, headers: new Headers({ "X-FFO-Connected-Beta": us ? "eligible" : "unavailable" }) };
     }
   };
@@ -90,8 +91,8 @@ test("US beta agreement is unchecked and required before connecting", async () =
   assert.equal(usage.values.get("fantasy-front-office:usage-beta-agreement:v1"), "yes");
 });
 
-test("saved optional choices do not imply beta agreement and browser privacy signals block access", async () => {
-  for (const [consent, privacy, beta] of [["no", false, false], [true, false, false], [true, true, true]]) {
+test("saved optional choices do not imply beta agreement ", async () => {
+  for (const [consent, privacy, beta] of [["no", false, false], [true, false, false], ["no", true, false]]) {
     const usage = usageContext(consent, undefined, { us: true, privacy, beta });
     assert.equal(await usage.checkAccess(), false);
     await usage.track("connect_success", { provider: "espn" });
@@ -112,14 +113,47 @@ test("withdrawing beta agreement immediately pauses access and stops future even
   assert.equal(usage.values.has("fantasy-front-office:usage-beta-agreement:v1"), false);
 });
 
-test("non-US/unknown locations, unavailable service and failed agreement saves cannot unlock beta access", async () => {
-  for (const options of [{}, { us: true, privacy: true }, { us: true, service: false }, { us: true, storageFails: true }]) {
+test("non-US/unknown locations, and unavailable service cannot unlock beta access", async () => {
+  for (const options of [{}, { privacy: true }, { us: true, service: false }]) {
     const usage = usageContext(false, undefined, options);
     await usage.checkAccess();
     usage.listeners.change({ target: { matches: () => true, checked: true } });
     assert.equal(await usage.requireConnectionAccess(), false);
     assert.equal(usage.requests.length, 0);
   }
+});
+
+test("browsers with a privacy signal connect after confirming 18+ and are never measured", async () => {
+  const usage = usageContext(false, undefined, { us: true, privacy: true });
+  assert.equal(await usage.checkAccess(), false);
+  assert.equal(usage.choice.disabled, false);
+  assert.match(usage.notice.innerHTML, /I am 18 or older/);
+  assert.doesNotMatch(usage.notice.innerHTML, /I agree to limited usage measurement/);
+  usage.listeners.change({ target: { matches: () => true, checked: true } });
+  assert.equal(usage.isAllowed(), true);
+  await usage.track("connect_success", { provider: "sleeper" });
+  assert.equal(usage.requests.length, 0);
+  assert.equal(usage.values.has("fantasy-front-office:usage-beta-agreement:v1"), false, "Confirming age is not agreement to measurement.");
+  usage.listeners.change({ target: { matches: () => true, checked: false } });
+  assert.equal(usage.isAllowed(), false);
+});
+
+test("acceptance lasts for the visit when the browser blocks storage", async () => {
+  for (const privacy of [false, true]) {
+    const usage = usageContext(false, undefined, { us: true, storageFails: true, privacy });
+    await usage.checkAccess();
+    usage.listeners.change({ target: { matches: () => true, checked: true } });
+    assert.equal(await usage.requireConnectionAccess(), true);
+  }
+});
+
+test("a dropped location check is retried, and Try again recovers without a reload", async () => {
+  const once = usageContext(true, undefined, { us: true, beta: true, failures: 1 });
+  assert.equal(await once.checkAccess(), true);
+  const twice = usageContext(true, undefined, { us: true, beta: true, failures: 2 });
+  assert.equal(await twice.checkAccess(), false);
+  twice.listeners.click({ target: { closest: selector => selector === "[data-usage-retry]" } });
+  assert.equal(await twice.checkAccess(), true);
 });
 
 test("withdrawal stops in-memory access even when browser storage fails", async () => {
@@ -257,10 +291,10 @@ test("usage writes reject non-US and unknown locations without touching the data
   assert.equal(writes.length, 0);
 });
 
-test("beta eligibility is US-only, no-store, and respects edge GPC without storing geography", async () => {
+test("beta eligibility is US-only and no-store without storing geography", async () => {
   const { onRequest } = await endpoint();
   for (const [country, gpc, configured, expected] of [
-    ["US", false, true, "eligible"], ["US", true, true, "unavailable"],
+    ["US", false, true, "eligible"], ["US", true, true, "eligible"],
     ["GB", false, true, "unavailable"], ["DE", false, true, "unavailable"],
     [undefined, false, true, "unavailable"], ["US", false, false, "unavailable"]
   ]) {
@@ -287,7 +321,7 @@ test("release metadata matches the app assets and fresh welcome avoids eager dat
 });
 
 test("release prompts are dismissible and failed snapshot saves never trigger reload", async () => {
-  let version = "20261231-downfield-cards-1";
+  let version = "20261231-signup-agreement-1";
   let clock = 60001;
   let banner = null;
   let reloads = 0;
@@ -303,7 +337,7 @@ test("release prompts are dismissible and failed snapshot saves never trigger re
     fetch: async () => ({ ok: true, json: async () => ({ version }) }),
     document: {
       hidden: false, addEventListener() {},
-      querySelector: selector => selector === "main" ? { prepend: node => { banner = node; } } : { src: "https://fantasyfo.com/app.js?v=20261231-downfield-cards-1" },
+      querySelector: selector => selector === "main" ? { prepend: node => { banner = node; } } : { src: "https://fantasyfo.com/app.js?v=20261231-signup-agreement-1" },
       getElementById: () => banner,
       createElement: () => ({ setAttribute() {}, querySelector: selector => controls.get(selector), remove() { banner = null; } })
     }

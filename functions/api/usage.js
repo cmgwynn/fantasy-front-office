@@ -6,7 +6,7 @@ export async function onRequest({ request, env }) {
   const privacySignal = request.headers.get("Sec-GPC") === "1" || request.headers.get("DNT") === "1";
   const respond = (status, message) => new Response(message, { status, headers: {
     "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8",
-    "X-FFO-Connected-Beta": env.FFO_USAGE && request.cf?.country === "US" && !privacySignal ? "eligible" : "unavailable"
+    "X-FFO-Connected-Beta": env.FFO_USAGE && request.cf?.country === "US" ? "eligible" : "unavailable"
   } });
   if (request.method === "GET") return respond(env.FFO_USAGE ? 200 : 503, env.FFO_USAGE ? "Usage measurement available." : "Usage measurement is not configured.");
   if (request.method !== "POST") return respond(405, "POST required.");

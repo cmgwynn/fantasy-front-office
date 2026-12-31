@@ -276,9 +276,14 @@ discloses measurement with an inline checkbox.
 Connected use is a US-only beta requiring an unchecked, explicit
 measurement agreement. The availability endpoint uses Cloudflare's request
 country (not client locale) to return `X-FFO-Connected-Beta: eligible` only
-for US requests with a configured binding and no GPC/DNT header. Country is
-not stored in events. Non-US/unknown locations, browser privacy signals and
-unavailable checks pause connected access. Responses are never cached.
+for US requests with a configured binding. Country is
+not stored in events. Non-US/unknown locations and unavailable checks pause
+connected access and offer a retry. Responses are never cached.
+
+Browsers that send GPC/DNT connect after confirming 18+ only (stored under
+`age-confirmed:v1`, separate from measurement agreement). They send no events,
+and the endpoint rejects any that arrive. If storage is blocked, acceptance
+and connected leagues last for the current visit.
 
 A separate `usage-beta-agreement:v1` local key prevents a previous optional
 measurement setting from being treated as beta agreement. Agreement is saved
