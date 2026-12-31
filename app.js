@@ -13,7 +13,7 @@ const TOOL_FAMILIES = [
   { label: "Power & Grades", tools: [["tab-power", "Power rankings", "Power Rankings"], ["tab-grades", "Team grade", "Team Grade"]] }
 ];
 // A shared menu entry has its own name, so the open view is named from here.
-const getViewName = button => TOOL_FAMILIES.flatMap(family => family.tools).find(([id]) => id === button?.dataset.tab)?.[2] || button?.textContent.trim() || "";
+const getViewName = button => TOOL_FAMILIES.flatMap(family => family.tools).find(([id]) => id === button?.dataset?.tab)?.[2] || button?.textContent.trim() || "";
 const getToolFamily = tabId => TOOL_FAMILIES.find(family => family.tools.some(([id]) => id === tabId));
 
 function renderToolFamily(tabId) {
