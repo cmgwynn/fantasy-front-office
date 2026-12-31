@@ -477,7 +477,7 @@
       <div class="pk-leagues">${leagues.map(entry => leagueCard(entry, planLeague(entry, gd.data))).join("")}</div>
       ${failed.map(entry => `<p class="pk-note is-warn">${esc(entry.name)} could not be loaded: ${esc(entry.error)}</p>`).join("")}
       ${other.length ? `<p class="pk-note">Not covered yet, because this list needs Sleeper's free agents: ${other.map(entry => esc(entry.name)).join(", ")}. Use the planner below for those.</p>` : ""}
-      <p class="comparison-note">Each move builds on the one above it and uses that league's own scoring. During the season a move has to help over all the weeks left, and nobody worth more than the players on waivers is suggested as a drop. Your best players and anyone on bye are never a drop, except kickers and defenses. In a redraft league's playoffs, this week counts most. Projections are estimates. Make the moves in your league app, and check whether a player is on waivers, because a claim may not clear before kickoff.</p>`;
+      <p class="comparison-note">Each move builds on the one above it and uses that league's own scoring. Projections are estimates. Make the moves in your league app, and check whether a player is on waivers, because a claim may not clear before kickoff.</p>`;
   }
 
   if (typeof document !== "undefined") {

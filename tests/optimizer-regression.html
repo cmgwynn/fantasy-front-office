@@ -633,7 +633,7 @@
         renderRosterPlanner();
         check("Planner UI renders coverage and explicit hypothetical limitations", document.querySelectorAll("#plannerResults .coverage-week-card").length === 4 &&
           document.querySelectorAll("#plannerResults tbody tr").length === 3 &&
-          document.getElementById("plannerResults").textContent.includes("Scenarios are not saved"));
+          document.getElementById("plannerNotes").textContent.includes("Scenarios are not saved"));
         document.getElementById("teamSelect").innerHTML = plannerTeamOptions;
         document.getElementById("teamSelect").value = plannerTeamValue;
         state.activeLeague = beforePlannerLeague;

@@ -236,7 +236,10 @@ test("connected layout and page hierarchy avoid redundant introductory cards", (
   assert.doesNotMatch(html + app, /Scoring and projection sources/, "Sources stay out of the way of the tools.");
   assert.ok(html.indexOf('id="scoringCoverage"') > html.indexOf('id="tab-draft"'), "Source caveats remain accessible below every tool.");
   assert.ok(html.indexOf('id="scoringWarning"') < html.indexOf('id="tab-connect"'), "Incomplete scoring is still flagged above the tools.");
-  assert.match(html, /<p class="data-credit">Data: <a href="https:\/\/github\.com\/nflverse/, "nflverse data requires a visible credit.");
+  assert.match(html, /<span data-credit-for="tab-cards" hidden> · Data: <a href="https:\/\/github\.com\/nflverse/, "nflverse data requires a visible credit.");
+  const footer = html.slice(html.indexOf('<footer class="site-footer"'));
+  assert.match(footer, /id="pageNotesToggle" aria-expanded="false" aria-controls="pageNotes"/, "Method notes open from the footer.");
+  for (const id of ["leagueHistoryAbout", "recordsStatus", "careerHistoryPanel", "wrappedNotes", "plannerNotes", "playoffNotes", "scheduleNotes", "cardsSource", "scoringCoverage"]) assert.ok(footer.includes(`id="${id}"`), `${id} belongs in the footer notes.`);
   assert.match(read("styles.css"), /\.connection-fields \.account-field \{ grid-column:1; grid-row:2; \}/);
 });
 
