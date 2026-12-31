@@ -866,6 +866,8 @@
     }
     if (event.target.closest("#gamedayRefreshBtn")) refresh({ force: true });
     if (event.target.closest("#gamedayAlertsBtn")) toggleAlerts();
+    const alertsChoice = event.target.closest("[data-alerts-choice]");
+    if (alertsChoice) toggleAlerts({ asked: true, push: alertsChoice.dataset.alertsChoice === "push" });
   });
 
   document.addEventListener("change", event => {
@@ -938,6 +940,59 @@
     return fresh;
   }
 
+  // Closed-site alerts need the server to be set up, a Sleeper connection and a browser that supports push.
+  let pushKey = null;
+  const sleeperIds = () => readStore().sources.filter(source => source.type === "sleeper" && source.userId).map(source => String(source.userId));
+  async function pushAvailable() {
+    if (!("PushManager" in window) || !navigator.serviceWorker || !persist) return false;
+    if (pushKey === null) {
+      try { const response = await fetch("/api/push", { cache: "no-store" }); pushKey = response.ok ? (await response.json()).publicKey || "" : ""; }
+      catch { pushKey = ""; }
+    }
+    return Boolean(pushKey) && sleeperIds().length > 0;
+  }
+
+  async function startPush() {
+    if (!await pushAvailable()) return false;
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) return false;
+    const key = Uint8Array.from(atob(pushKey.replace(/-/g, "+").replace(/_/g, "/")), char => char.charCodeAt(0));
+    let subscription = await registration.pushManager.getSubscription();
+    const current = subscription?.options?.applicationServerKey;
+    if (current && String(new Uint8Array(current)) !== String(key)) { await subscription.unsubscribe(); subscription = null; }
+    subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    const response = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ subscription: subscription.toJSON(), sleeperUserId: sleeperIds()[0] }) });
+    if (!response.ok) throw new Error("Alerts could not be saved.");
+    writeAlertState({ ...readAlertState(), pushedAt: Date.now(), pushedFor: sleeperIds()[0] });
+    return true;
+  }
+
+  async function stopPush() {
+    const subscription = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+    if (!subscription) return true;
+    const response = await fetch("/api/push", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ endpoint: subscription.endpoint }) }).catch(() => null);
+    // Unsubscribing also makes the saved address useless, and the checker then deletes it.
+    await subscription.unsubscribe();
+    return Boolean(response?.ok);
+  }
+
+  function setAlertsNote(text, html = false) {
+    const note = document.getElementById("gamedayAlertsNote");
+    if (!note) return;
+    note.hidden = !text;
+    if (html) note.innerHTML = text; else note.textContent = text;
+  }
+
+  // Saved alerts expire after 45 days, so an open visit renews them.
+  let renewTried = false;
+  async function renewPush() {
+    if (renewTried) return;
+    const saved = readAlertState();
+    if (!alertsEnabled() || !saved.pushedAt || (Date.now() - saved.pushedAt < 7 * 86400000 && saved.pushedFor === sleeperIds()[0])) return;
+    renewTried = true;
+    await startPush().catch(() => {});
+  }
+
   function renderAlertsButton() {
     const button = document.getElementById("gamedayAlertsBtn");
     if (!button) return;
@@ -946,16 +1001,25 @@
     button.setAttribute("aria-pressed", String(on));
     button.classList.toggle("is-on", on);
     button.textContent = on ? "Alerts on" : "Alerts off";
-    button.title = on
+    button.title = on && readAlertState().pushedAt
+      ? "You'll get a notification about an hour before kickoff when a Sleeper starter is out, on bye or missing, even when this site is closed."
+      : on
       ? "You'll get a notification when a starter is ruled Out/Doubtful, on bye, or a slot is empty — while Fantasy Front Office is open (tab or installed app)."
       : "Get notified about lineup problems across all your leagues while Fantasy Front Office is open.";
   }
 
-  async function toggleAlerts() {
+  async function toggleAlerts({ asked = false, push = false } = {}) {
     if (!alertsSupported()) return;
     if (alertsEnabled()) {
-      writeAlertState({ ...readAlertState(), on: false });
+      const pushed = readAlertState().pushedAt;
+      writeAlertState({ ...readAlertState(), on: false, pushedAt: 0 });
       renderAlertsButton();
+      setAlertsNote("");
+      if (pushed && !await stopPush().catch(() => false)) setAlertsNote("Alerts are off on this device. The saved address could not be deleted right now, and expires by itself.");
+      return;
+    }
+    if (!asked && await pushAvailable()) {
+      setAlertsNote(`We can also check your Sleeper lineups about an hour before each kickoff and alert you when this site is closed. For that, we store your Sleeper user ID and an address your browser gives us for notifications. Turning alerts off deletes them. <button type="button" class="btn-builder-action" data-alerts-choice="push">Turn on</button> <button type="button" class="btn-builder-action" data-alerts-choice="open">Only while the site is open</button>`, true);
       return;
     }
     const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
@@ -966,12 +1030,18 @@
       return;
     }
     writeAlertState({ ...readAlertState(), on: true });
+    setAlertsNote("");
+    if (push) {
+      const started = await startPush().catch(() => false);
+      setAlertsNote(started ? "Alerts are on, including when this site is closed. They cover Sleeper leagues." : "Alerts are on only while the site is open. Alerts for when it's closed could not be set up. Turn alerts off and on to try again.");
+    }
     renderAlertsButton();
     await ensureData();
     if (!notifyLineupAlerts({ baseline: true }).length) showLineupNotification("Gameday alerts are on", "No lineup problems right now. We'll tell you if a starter is ruled out while the app is open.", "ffo-alerts-on");
   }
 
   setInterval(() => {
+    renewPush();
     if (!alertsEnabled() || gd.loading || !readStore().sources.length) return;
     if (Date.now() - gd.loadedAt >= ALERT_POLL_MS) refresh();
   }, 60000);

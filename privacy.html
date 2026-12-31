@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="How Fantasy Front Office handles league data, browser storage, third-party requests, and support messages." />
   <title>Privacy | Fantasy Front Office</title>
-  <link rel="stylesheet" href="styles.css?v=20261231-fewer-tools-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-closed-alerts-1" />
 </head>
 <body class="info-page">
   <header class="info-header">
@@ -26,6 +26,9 @@
     <p>The installable app uses the same website and data sources. Its service worker saves only a generic offline page in Cache Storage; it does not cache league responses, scores, or recommendations. Browser caching and the local saves described above are separate. Installed apps may have their own storage, particularly on Apple devices. Clear their app/site data separately when removing saves.</p>
     <p>Your browser requests football and league data directly from Sleeper and ESPN, and loads player photos and team logos from their content services. Those services receive your IP address and the requested resource; requests for account or league information include the relevant username or identifier. Their own privacy policies apply: <a href="https://sleeper.com/privacy">Sleeper</a> and <a href="https://privacy.thewaltdisneycompany.com/en/">Disney/ESPN</a>.</p>
     <p>Cloudflare hosts and delivers this site and handles support-email forwarding. Hosting and network services may process IP addresses, request URLs, timestamps, browser information, and operational or security logs. A URL can include a username or league ID. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>. Local storage does not mean your use of the site is anonymous.</p>
+
+    <h2>Lineup alerts</h2>
+    <p>Lineup alerts are off unless you turn them on in Gameday. If you choose alerts for when the site is closed, we store your Sleeper user ID and the notification address and encryption keys your browser creates, in Cloudflare storage. On game days a scheduled job on GitHub's servers reads them, requests your public leagues and lineups from Sleeper, and sends a notification through your browser's push service, run by Google, Apple, Mozilla or Microsoft, if a starter is out, on bye or missing. The message is encrypted so that only your browser can read it. We do not store your leagues or lineups. Turning alerts off deletes the saved record. Otherwise it is deleted 45 days after your last visit that renewed it, or sooner if your browser stops accepting notifications.</p>
 
     <h2>Shared links</h2>
     <p>Connection links, including those created by Copy share link, may contain your account username or league ID and selected week. Anyone receiving a link can see those values and may be able to load publicly available league information. Remove the connection parameters or share only <a href="https://fantasyfo.com/">https://fantasyfo.com/</a> if you do not want to share those identifiers.</p>
