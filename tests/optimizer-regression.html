@@ -2078,7 +2078,7 @@
             document.getElementById("tradeFinderTeam").value === "1" &&
             document.getElementById("dbTeam").value === "1" &&
             document.getElementById("teamSelect").value === "1" &&
-            document.getElementById("rTeamName").textContent === state.managers[1].teamName);
+            document.querySelector("#rosterSummary .roster-team strong").textContent === splitTeamLabel(state.managers[1])[0]);
           state.managers = [];
           document.getElementById("tradeTargetGenerate").click();
           check("Disconnected trade generation explains that a league must be connected",

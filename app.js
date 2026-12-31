@@ -204,6 +204,7 @@ document.addEventListener("click", e => {
       }
     }
     switch (navBtn.dataset.tab) {
+      case "tab-roster": refreshRosterGames(); break;
       case "tab-power": drawPowerChart(); break;
       case "tab-grades": renderTeamGrades(); break;
       case "tab-planner": renderRosterPlanner(); break;
@@ -3542,66 +3543,114 @@ function renderSuperlatives(matchups) {
       }
     }
   });
-  const tName = rid => (state.managers.find(m => m.rosterId === rid)?.teamName || `Team ${rid}`).split(" (")[0];
-  if (hiScore > 0) document.getElementById("supJug").textContent = `TOP SCORER: ${tName(hiId)} (${hiScore.toFixed(1)} pts)`;
-  if (maxBench > 0) document.getElementById("supBench").textContent = `BENCH POINTS LEFT: ${tName(benchId)} (${maxBench.toFixed(1)} pts)`;
-  if (minMargin < 999 && winId !== -1) document.getElementById("supHeart").textContent = `NARROWEST LOSS: ${tName(loseId)} vs ${tName(winId)} (-${minMargin.toFixed(2)} pts)`;
+  const tName = rid => draftEscapeHtml(splitTeamLabel(state.managers.find(m => m.rosterId === rid) || { rosterId: rid })[0]);
+  const items = [];
+  if (hiScore > 0) items.push(`<span>Top score <strong>${tName(hiId)}</strong> ${hiScore.toFixed(1)}</span>`);
+  if (maxBench > 0) items.push(`<span>Most left on the bench <strong>${tName(benchId)}</strong> ${maxBench.toFixed(1)}</span>`);
+  if (minMargin < 999 && winId !== -1) items.push(`<span>Closest game <strong>${tName(winId)}</strong> over <strong>${tName(loseId)}</strong> by ${minMargin.toFixed(2)}</span>`);
+  const host = document.getElementById("rosterHighlights");
+  host.innerHTML = items.join("");
+  host.hidden = !items.length;
 }
 
-function renderRosterTable(tblId, pids) {
-  const tbl = document.getElementById(tblId);
-  if (!tbl) return;
-  tbl.innerHTML = `<thead><tr><th>Pos</th><th style="text-align:left;">Player</th><th>NFL Team</th><th>Health Status</th><th>${state.season} Bye</th><th>Season PPG</th><th>Week ${state.week} Proj</th><th>Age / Exp</th></tr></thead><tbody></tbody>`;
-  const tbody = tbl.querySelector("tbody");
-  pids.forEach(pid => {
-    const m = state.players[pid] || { id: pid, name: `Player #${pid}`, position: "FLEX", team: "FA", injuryStatus: "Healthy", byeWeek: 0, seasonPpg: 0, projectedPoints: 0, age: 0, exp: 0, posRank: 99, ovrRank: 999 };
-    const hCol = ["Questionable","Doubtful"].includes(m.injuryStatus) ? "var(--warn)" : (["Out","IR","PUP","Suspended"].includes(m.injuryStatus) ? "var(--bad)" : "var(--good)");
-    const isBye = m.byeWeek > 0 && m.byeWeek === state.week;
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><span class="pos-pill" style="${posBadgeStyle(m.position)}">${m.position}</span></td>
-      <td><div class="player-cell"><img class="avatar" src="${avatarUrl(m)}" onerror="this.style.display='none'" /><div><div style="font-weight:700;font-size:14px;color:var(--text-main);"><img class="team-logo-sm" src="${teamLogoUrl(m.team)}" onerror="this.style.display='none'"/>${m.name}</div><div style="font-size:11px;color:var(--text-muted);">${m.position} #${m.posRank} • OVR #${m.ovrRank}</div></div></div></td>
-      <td style="font-weight:700;">${m.team}</td>
-      <td style="font-weight:700;color:${hCol};">${m.injuryStatus}</td>
-      <td style="color:${isBye ? 'var(--bad)' : 'var(--text-muted)'};font-weight:${isBye ? '700' : '400'};">${m.byeWeek > 0 ? (isBye ? `Wk ${m.byeWeek} (BYE)` : `Wk ${m.byeWeek}`) : "--"}</td>
-      <td>${m.seasonPpg.toFixed(2)} pts</td>
-      <td style="color:var(--good);font-weight:700;">${m.projectedPoints.toFixed(2)} pts</td>
-      <td style="color:var(--text-muted);">${m.exp}y / ${m.age}yo</td>`;
-    tbody.appendChild(tr);
+const ROSTER_SLOT_LABELS = { FLEX: "FLX", WRRB_FLEX: "FLX", "W/R/T": "FLX", "WR/RB": "FLX", "W/R": "FLX", REC_FLEX: "FLX", "W/T": "FLX", "WR/TE": "FLX", SUPER_FLEX: "SF", SUPERFLEX: "SF", "Q/W/R/T": "SF", IDP_FLEX: "IDP" };
+
+function getRosterGame(player) {
+  if (player.byeWeek > 0 && player.byeWeek === state.week) return { bye: true };
+  const game = state.gameDayScheduleAvailable && !player.isDemo ? state.gameDayByTeam[normalizeTeamCode(player.team)] : null;
+  if (!game?.opponent) return null;
+  const when = game.status === "final" ? "Final" : game.status === "live" ? "Live" : game.status === "locked" ? "Started"
+    : game.kickoff ? new Date(game.kickoff).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).replace(":00", "") : "";
+  return { opponent: `${game.isHome ? "vs" : "@"} ${normalizeTeamCode(game.opponent)}`, when };
+}
+
+function renderRosterRow({ id, slot }, showBye) {
+  const label = ROSTER_SLOT_LABELS[slot];
+  if (!id) return `<tr class="roster-empty"><td><span class="pos-pill">${draftEscapeHtml(label || slot || "--")}</span></td><td colspan="${showBye ? 6 : 5}">Empty spot</td></tr>`;
+  const m = state.players[id] || { id, name: `Player #${id}`, position: "FLEX", team: "FA", injuryStatus: "Healthy", byeWeek: 0, seasonPpg: 0, projectedPoints: 0, age: 0, exp: 0, posRank: 99, ovrRank: 999 };
+  const status = m.injuryStatus && m.injuryStatus !== "Healthy" ? m.injuryStatus : "";
+  const severe = !["Questionable", "Doubtful"].includes(status);
+  const ranked = m.ovrRank < 1000; // Injured players fall to placeholder ranks in the thousands.
+  const game = getRosterGame(m);
+  const matchup = game?.bye ? '<b class="roster-bye">Bye</b>' : game ? `<b>${draftEscapeHtml(game.opponent)}</b> <span>${draftEscapeHtml(game.when)}</span>` : "";
+  const logo = teamLogoUrl(m.team);
+  return `<tr>
+    <td><span class="pos-pill" style="${posBadgeStyle(m.position)}">${draftEscapeHtml(label && isPosEligible(m.position, slot) ? label : m.position)}</span></td>
+    <td class="roster-who"><div>${renderComparisonPortrait(m)}<div class="roster-name">
+      <strong><span title="${draftEscapeHtml(m.name)}">${draftEscapeHtml(m.name)}</span>${logo ? `<img src="${draftEscapeHtml(logo)}" alt="${draftEscapeHtml(m.team)}" title="${draftEscapeHtml(m.team)}" onerror="this.replaceWith(this.alt)" />` : ` <small>${draftEscapeHtml(m.team || "FA")}</small>`}${status ? `<em class="${severe ? "is-out" : ""}" title="${draftEscapeHtml(status)}">${draftEscapeHtml(status[0])}<span>${draftEscapeHtml(status.slice(1))}</span></em>` : ""}</strong>
+      <small>${draftEscapeHtml(m.position)}${ranked ? ` #${m.posRank}<span class="roster-overall"> · #${m.ovrRank} overall</span>` : ""}${matchup ? `<span class="roster-inline-game"> · ${matchup}</span>` : ""}</small>
+    </div></div></td>
+    <td class="roster-game">${matchup || "--"}</td>
+    ${showBye ? `<td class="roster-extra">${m.byeWeek > 0 ? `Wk ${m.byeWeek}` : "--"}</td>` : ""}
+    <td class="roster-extra" title="${m.exp ? `${m.exp} NFL season${m.exp === 1 ? "" : "s"} before this one` : ""}">${m.age || "--"}</td>
+    <td class="roster-num">${m.seasonPpg.toFixed(1)}</td>
+    <td class="roster-num roster-proj">${m.projectedPoints.toFixed(1)}</td>
+  </tr>`;
+}
+
+function renderRosterPanel({ title, entries }, showBye) {
+  return `<section class="roster-panel"><table>
+    <caption>${title} <span>${entries.filter(entry => entry.id).length}</span></caption>
+    <thead><tr><th scope="col"><span class="sr-only">Position</span></th><th scope="col">Player</th><th scope="col" class="roster-game">Game</th>${showBye ? '<th scope="col" class="roster-extra">Bye</th>' : ""}<th scope="col" class="roster-extra">Age</th><th scope="col" title="Season points per game">Avg</th><th scope="col" title="Projected points, week ${state.week}">Proj</th></tr></thead>
+    <tbody>${entries.map(entry => renderRosterRow(entry, showBye)).join("")}</tbody></table></section>`;
+}
+
+// Where this team's players at each position rank in the league, by total player value.
+function getPositionStandings(manager) {
+  const value = (team, position) => team.players.reduce((sum, id) => {
+    const player = state.players[id];
+    return player && !player.isPick && player.position === position ? sum + (player.baseValue || 0) : sum;
+  }, 0);
+  return ["QB", "RB", "WR", "TE"].map(position => {
+    const mine = value(manager, position);
+    return { position, rank: 1 + state.managers.filter(team => value(team, position) > mine).length };
   });
+}
+
+function renderRosterSummary(tm) {
+  const [name, owner] = splitTeamLabel(tm);
+  const allPlay = getWeeklyLuckByRoster()?.get(String(tm.rosterId));
+  const teams = state.managers.length;
+  const projected = tm.starters.reduce((sum, id) => sum + (state.players[id]?.projectedPoints || 0), 0);
+  const stat = (label, value, detail = "") => `<div class="roster-stat"><dt>${label}</dt><dd>${value}${detail ? ` <small>${detail}</small>` : ""}</dd></div>`;
+  document.getElementById("rosterSummary").innerHTML = `
+    <div class="roster-team">${renderTeamAvatarHTML(tm)}<div><strong>${draftEscapeHtml(name)}</strong><small>${owner ? `${draftEscapeHtml(owner)} · ` : ""}${tm.wins}-${tm.losses}${tm.ties ? `-${tm.ties}` : ""}</small></div></div>
+    <dl class="roster-stats">
+      ${stat(`Week ${state.week} projection`, projected.toFixed(1))}
+      ${stat("Power rank", `#${tm.currentRank}`, `of ${teams}`)}
+      ${allPlay ? stat("All-play", `${allPlay.allPlayWins}-${allPlay.allPlayLosses}`) : stat("Scoring rank", `#${tm.allPlayL + 1}`, `of ${teams}`)}
+      ${stat("Points for", tm.pf.toFixed(1), tm.maxPf > 0 ? `${tm.eff.toFixed(0)}% of best` : "")}
+      ${stat("Against", tm.pa.toFixed(1))}
+    </dl>
+    <ul class="roster-strength" aria-label="Position strength in this league">${getPositionStandings(tm).map(({ position, rank }) =>
+      `<li><span>${position}</span><strong>${ordinalSuffix(rank)}</strong><i aria-hidden="true"><b style="width:${Math.round((teams - rank + 1) / teams * 100)}%"></b></i></li>`).join("")}</ul>`;
 }
 
 function renderRosterTab(idx) {
   const tm = state.managers[idx];
   if (!tm) return;
-  document.getElementById("rTeamName").textContent = tm.teamName;
-  document.getElementById("rRecord").textContent = `Record: ${tm.wins} - ${tm.losses}`;
-  const weeklyAllPlay = getWeeklyLuckByRoster()?.get(String(tm.rosterId));
-  document.getElementById("rAllPlay").textContent = weeklyAllPlay ? `All-Play: ${weeklyAllPlay.allPlayWins} - ${weeklyAllPlay.allPlayLosses}` : `Points-for rank: #${tm.allPlayL + 1}`;
-  document.getElementById("rPoints").textContent = `PF: ${tm.pf.toFixed(2)} (Max: ${tm.maxPf.toFixed(2)} | ${tm.eff.toFixed(1)}% Eff) | PA: ${tm.pa.toFixed(2)}`;
-  document.getElementById("rRank").textContent = `Power Rank: #${tm.currentRank} (${tm.power.toFixed(1)})`;
+  renderRosterSummary(tm);
+  const slots = (state.activeLeague?.rosterPositions || []).filter(slot => !["BN", "IR", "TAXI"].includes(slot));
+  const starters = tm.starters.map((id, index) => ({ id: id && id !== "0" ? id : "", slot: slots[index] }));
+  const starterIds = starters.map(entry => entry.id), reserve = tm.reserve || [], taxi = tm.taxi || [];
+  const points = id => state.players[id]?.projectedPoints || 0;
+  const byProjection = ids => [...ids].sort((a, b) => points(b) - points(a)).map(id => ({ id }));
+  const bench = tm.players.filter(id => !starterIds.includes(id) && !reserve.includes(id) && !taxi.includes(id));
+  const columns = [[{ title: "Starters", entries: starters }], [{ title: "Bench", entries: byProjection(bench) }]];
+  // Smaller groups go under whichever column is shorter, so the page stays as short as it can.
+  const height = column => column.reduce((sum, panel) => sum + panel.entries.length + 2, 0);
+  [{ title: "Injured reserve", entries: byProjection(reserve) }, { title: "Taxi squad", entries: byProjection(taxi) }]
+    .filter(panel => panel.entries.length).sort((a, b) => b.entries.length - a.entries.length)
+    .forEach(panel => columns[height(columns[0]) <= height(columns[1]) ? 0 : 1].push(panel));
+  const showBye = tm.players.some(id => state.players[id]?.byeWeek >= state.week);
+  document.getElementById("rosterBoard").innerHTML = columns.map(column =>
+    `<div class="roster-column">${column.map(panel => renderRosterPanel(panel, showBye)).join("")}</div>`).join("");
+}
 
-  const posVal = { QB:0, RB:0, WR:0, TE:0 };
-  let inj = 0, byes = 0;
-  tm.players.forEach(pid => {
-    const p = state.players[pid];
-    if (!p || p.isPick) return;
-    posVal[p.position] = (posVal[p.position] || 0) + p.baseValue;
-    if (p.injuryStatus !== "Healthy" && p.injuryStatus !== "") inj++;
-    if (p.byeWeek === state.week) byes++;
+function refreshRosterGames() {
+  return refreshGameDaySchedule().then(() => {
+    if (document.getElementById("tab-roster")?.classList.contains("active")) renderRosterTab(parseInt(document.getElementById("teamSelect")?.value || "0", 10));
   });
-  document.getElementById("rPosStrength").textContent = `Positional Strength — QB: ${posVal.QB} • RB: ${posVal.RB} • WR: ${posVal.WR} • TE: ${posVal.TE}     |     Health Alerts: ${inj}     |     Week ${state.week} Byes: ${byes}`;
-
-  const stIds = tm.starters.filter(id => id && id !== "0");
-  const irIds = tm.reserve || [], txIds = tm.taxi || [];
-  const bnIds = tm.players.filter(id => !stIds.includes(id) && !irIds.includes(id) && !txIds.includes(id));
-
-  renderRosterTable("startersTbl", stIds);
-  renderRosterTable("benchTbl", bnIds);
-  document.getElementById("irSec").style.display = irIds.length ? "flex" : "none";
-  if (irIds.length) renderRosterTable("irTbl", irIds);
-  document.getElementById("taxiSec").style.display = txIds.length ? "flex" : "none";
-  if (txIds.length) renderRosterTable("taxiTbl", txIds);
 }
 
 // Columns: [label, firstClickDirection, extra th style]. "asc" suits rank-style columns where lower is better.
@@ -10587,6 +10636,7 @@ function renderAllViews(teamIdx) {
   if (document.getElementById("tab-bracket")?.classList.contains("active")) ensurePlayoffForecast();
   renderDecisionDataStatus();
   renderRosterTab(teamIdx); renderPowerTab();
+  if (document.getElementById("tab-roster")?.classList.contains("active")) refreshRosterGames();
   renderTradeBuilderSide(true); renderTradeBuilderSide(false);
   updateTradeEvaluation(); renderTradeTargets(); scheduleTradeFinderRender();
   if (isTradeDatabaseOpen()) scheduleTradeDatabaseRender();

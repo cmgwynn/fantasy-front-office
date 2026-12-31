@@ -224,35 +224,10 @@
     </div>
     <!-- TAB 1: ROSTER -->
     <div id="tab-roster" class="tab-page">
-      <div class="tool-intro"><h2>My Roster</h2><p>Your starters, bench, and availability for the selected week.</p></div>
-      <div class="card-banner">
-        <div class="banner-inner">
-          <div id="rTeamName" style="font-size:16px; font-weight:800; flex:1;">Team: --</div>
-          <span id="rRecord" class="badge badge-green">Record: 0 - 0</span>
-          <span id="rAllPlay" class="badge badge-blue">All-Play: 0 - 0</span>
-          <span id="rPoints" style="font-size:12px; font-weight:600;">PF: 0.0 (Max: 0.0 | 0.0% Eff) | PA: 0.0</span>
-          <span id="rRank" class="badge badge-yellow" style="background:#232834; color:var(--text-main);">Power Rank: #--</span>
-        </div>
-        <div id="rPosStrength" style="font-size:12px; color:var(--text-muted);">Positional Depth & Health Summary: Sync league to analyze.</div>
-      </div>
-      <details class="gm-secondary"><summary>Weekly league highlights</summary><div class="sup-bar">
-        <div class="sup-title">WEEKLY SUPERLATIVES</div>
-        <div id="supJug" class="sup-item">TOP SCORER: --</div>
-        <div id="supBench" class="sup-item">BENCH POINTS LEFT: --</div>
-        <div id="supHeart" class="sup-item">NARROWEST LOSS: --</div>
-      </div></details>
-      <div class="sec-hdr" style="color:var(--good);">STARTING LINEUP</div>
-      <div class="table-wrap"><table id="startersTbl"></table></div>
-      <div class="sec-hdr" style="color:var(--text-muted);">BENCH DEPTH</div>
-      <div class="table-wrap"><table id="benchTbl"></table></div>
-      <div id="irSec" style="display:none; flex-direction:column; gap:8px;">
-        <div class="sec-hdr" style="color:var(--bad);">INJURED RESERVE (IR)</div>
-        <div class="table-wrap"><table id="irTbl"></table></div>
-      </div>
-      <div id="taxiSec" style="display:none; flex-direction:column; gap:8px;">
-        <div class="sec-hdr" style="color:var(--warn);">TAXI SQUAD</div>
-        <div class="table-wrap"><table id="taxiTbl"></table></div>
-      </div>
+      <div class="tool-intro"><h2>My Roster</h2></div>
+      <section id="rosterSummary" class="roster-summary" aria-label="Team summary"></section>
+      <div id="rosterBoard" class="roster-board"><p class="comparison-note">Connect a league to see your roster.</p></div>
+      <p id="rosterHighlights" class="roster-highlights" hidden></p>
     </div>
 
     <div id="tab-planner" class="tab-page">
