@@ -1,0 +1,71 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { plan, verdict, marks, worthSwitching } = require("../lineup-calls.js");
+
+const p = (id, position, projectedPoints, extra = {}) => ({ id, name: id, position, projectedPoints, injuryStatus: "Healthy", ...extra });
+const fits = (player, slot) => player.position === slot || (slot === "FLEX" && ["RB", "WR", "TE"].includes(player.position));
+const out = player => player.injuryStatus === "Out";
+
+// A small exhaustive stand-in for the app's lineup solver.
+function calls(slots, starters, bench, times = {}) {
+  const roster = [...starters.filter(Boolean), ...bench];
+  const solve = ({ require = [], exclude = [], fixed = {} } = {}) => {
+    let best = { total: -1 };
+    const walk = (index, filled, total) => {
+      if (index === slots.length) { if (total > best.total) best = { total, filled: [...filled] }; return; }
+      walk(index + 1, [...filled, null], total);
+      roster.filter(player => fits(player, slots[index]) && !filled.includes(player) && !out(player) && !exclude.includes(player.id) && (!fixed[index] || fixed[index] === player.id))
+        .forEach(player => walk(index + 1, [...filled, player], total + player.projectedPoints + (require.includes(player.id) ? 1e6 : 0)));
+    };
+    walk(0, [], 0);
+    return { slots, filled: best.filled };
+  };
+  const replacedBy = (inBest, index) => {
+    let current = starters[index];
+    while (current && inBest.has(current.id)) current = starters[inBest.get(current.id)];
+    return current;
+  };
+  return plan({ starters, bench, solve, blocked: out, kickoff: player => times[player.id] || 0, replacedBy });
+}
+
+test("a better bench player starts over the one who really leaves the lineup", () => {
+  const result = calls(["RB", "WR", "FLEX"], [p("rb1", "RB", 15), p("wr1", "WR", 14), p("wilson", "WR", 10.4)], [p("brown", "RB", 12.1), p("deep", "WR", 2)]);
+  assert.deepEqual(result.changes.map(change => [change.player.id, change.out.id, change.mustDo]), [["brown", "wilson", false]]);
+  assert.ok(Math.abs(result.gain - 1.7) < 1e-9);
+  assert.deepEqual([...marks(result)], [["brown", "Start"], ["wilson", "Sit"]]);
+  assert.equal(result.keeps.length, 0, "The player already told to sit is not listed again as a close call.");
+});
+
+test("a starter who is out is a must, and an unfillable spot is called out", () => {
+  const result = calls(["QB", "RB"], [p("qb", "QB", 0, { injuryStatus: "Out" }), p("rb", "RB", 9, { injuryStatus: "Out" })], [p("rb2", "RB", 6)]);
+  assert.deepEqual(result.changes.map(change => [change.player.id, change.out.id, change.mustDo, change.gain]), [["rb2", "rb", true, 6]]);
+  assert.deepEqual(result.gaps.map(gap => [gap.slot, gap.player.id]), [["QB", "qb"]]);
+});
+
+test("a set lineup still lists its closest calls and who covers a questionable starter", () => {
+  const result = calls(["RB", "WR"], [p("rb", "RB", 12, { injuryStatus: "Questionable" }), p("wr", "WR", 15)], [p("rb2", "RB", 11), p("wr2", "WR", 8)]);
+  assert.equal(result.changes.length + result.gaps.length, 0);
+  assert.deepEqual(result.keeps.map(keep => [keep.player.id, keep.out.id, keep.gain]), [["rb", "rb2", 1]]);
+  assert.deepEqual(result.checks.map(check => [check.player.id, check.backup.id]), [["rb", "rb2"]]);
+});
+
+test("small projection gaps are never called clear", () => {
+  assert.deepEqual([0.4, 2.9, 3, 5].map(gain => verdict(gain).label), ["Coin flip", "Close call", "Good call", "Clear call"]);
+  assert.equal(verdict(0.4, true).label, "Must do");
+});
+
+test("a coin flip never moves anyone, and a questionable tag counts against the switch", () => {
+  const flip = calls(["QB"], [p("rattler", "QB", 16.8)], [p("winston", "QB", 17.7)]);
+  assert.equal(flip.changes.length, 0);
+  assert.deepEqual(flip.flips.map(item => [item.out.id, item.player.id]), [["rattler", "winston"]]);
+  assert.equal(marks(flip).size, 0);
+  assert.equal(worthSwitching(1.3), true);
+  assert.equal(worthSwitching(1.3, "Questionable"), false);
+  assert.equal(worthSwitching(1.3, "Questionable", "Questionable"), true);
+});
+
+test("the backup for a questionable starter has not already played", () => {
+  const result = calls(["WR", "FLEX"], [p("lamb", "WR", 18, { injuryStatus: "Questionable" }), p("mcconkey", "WR", 13)], [p("meyers", "WR", 9.9), p("flournoy", "WR", 8)],
+    { lamb: 20, mcconkey: 10, meyers: 9, flournoy: 20 });
+  assert.equal(result.checks[0].backup.id, "flournoy");
+});

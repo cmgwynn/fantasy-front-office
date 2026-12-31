@@ -19,6 +19,7 @@
   const SPARE_RANK = 3; // The third-best free agent at a position is who you could still get after a drop.
   const BIG = 1e6;
   const FLEX = { FLEX: ["RB", "WR", "TE"], WRRB_FLEX: ["RB", "WR"], REC_FLEX: ["WR", "TE"], SUPER_FLEX: ["QB", "RB", "WR", "TE"] };
+  const { worthSwitching } = typeof module === "object" && module.exports ? require("./lineup-calls.js") : root.FFOLineupCalls;
   const eligible = (position, slot) => position === slot || Boolean(FLEX[slot]?.includes(position));
   const isOut = player => OUT.has(player.injury);
   const playable = player => !player.locked && !isOut(player) && player.proj > 0;
@@ -238,7 +239,7 @@
       const out = pairs.get(row) || null;
       const pickup = pickups.get(row.player.id);
       return { kind: pickup ? "pickup" : "swap", player: row.player, slot: row.slot, out, drop: pickup?.drop || null, urgent: !out || urgent(out), gain: worth(row.player) - worth(out) };
-    }).filter(move => move.gain >= minGain);
+    }).filter(move => move.gain >= minGain && (move.kind === "pickup" || move.urgent || worthSwitching(move.gain, move.player.injury, move.out.injury)));
     // Starters who will score nothing and have nobody better behind them still need attention.
     const problems = outs.filter(urgent).map(player => ({ kind: "problem", player, slot: "", out: null, drop: null, urgent: true, gain: null }));
     const checks = result.lineup.filter(row => row.player && !row.player.locked && ["Questionable", "Doubtful"].includes(row.player.injury) && !moves.some(move => move.player === row.player))
@@ -448,10 +449,10 @@
     const all = nextMoves(result);
     const moves = all.filter(move => move.kind !== "check");
     const checks = all.filter(move => move.kind === "check").map(move => move.player);
-    const more = moves.length - limit;
+    const more = moves.length - limit, gain = sum(moves.map(move => move.gain || 0));
     const pickups = moves.some(move => move.kind === "pickup");
-    return `${moves.length ? `<ol class="next-moves">${moves.slice(0, limit).map(move => { const text = moveText(move); return row(text.title, text.detail, move.gain, move.urgent); }).join("")}</ol>` : '<p class="next-clear">You are set. No swap or pickup adds half a point.</p>'}
-      ${result.after - result.current >= MIN_GAIN ? `<p class="next-total">All moves together: <b>${fmt(result.current)}</b> to <b>${fmt(result.after)}</b> projected${more > 0 ? `, including ${more} more not shown` : ""}.${pickups ? ` <button type="button" class="link-btn" data-gameday-manage="${esc(entry.key)}" data-gameday-tab="tab-waiver">See all pickups</button>` : ""}</p>` : ""}
+    return `${moves.length ? `<ol class="next-moves">${moves.slice(0, limit).map(move => { const text = moveText(move); return row(text.title, text.detail, move.gain, move.urgent); }).join("")}</ol>` : '<p class="next-clear">You are set. No pickup adds half a point, and any lineup change is a coin flip at best.</p>'}
+      ${moves.length && gain >= MIN_GAIN ? `<p class="next-total">All moves together: <b>${fmt(result.current)}</b> to <b>${fmt(result.current + gain)}</b> projected${more > 0 ? `, including ${more} more not shown` : ""}.${pickups ? ` <button type="button" class="link-btn" data-gameday-manage="${esc(entry.key)}" data-gameday-tab="tab-waiver">See all pickups</button>` : ""}</p>` : ""}
       ${checks.length ? `<p class="next-total is-warn">Check before kickoff: ${checks.map(player => `${esc(player.name)} (${esc(player.injury)}${player.kickoff ? `, ${esc(kickoffLabel(player))}` : ""})`).join("; ")}.</p>` : ""}`;
   }
 

@@ -111,7 +111,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-standings") renderStandingsTab();
   if (tabId === "tab-trade" && changed && isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   if (tabId === "tab-trade" && changed) scheduleTradeFinderRender();
-  if (tabId === "tab-roster") renderRosterWaivers();
+  if (tabId === "tab-roster") { renderRosterLineup(); renderRosterWaivers(); }
   if (tabId === "tab-waiver") { window.FFOPickups?.render(); window.FFOWaiverDay?.render(); }
   renderDecisionDataStatus();
   renderContextBar();
@@ -3565,7 +3565,7 @@ function getRosterGame(player) {
   return { opponent: `${game.isHome ? "vs" : "@"} ${normalizeTeamCode(game.opponent)}`, when };
 }
 
-function renderRosterRow({ id, slot }, showBye) {
+function renderRosterRow({ id, slot }, showBye, mark = "") {
   const label = ROSTER_SLOT_LABELS[slot];
   if (!id) return `<tr class="roster-empty"><td><span class="pos-pill">${draftEscapeHtml(label || slot || "--")}</span></td><td colspan="${showBye ? 6 : 5}">Empty spot</td></tr>`;
   const m = state.players[id] || { id, name: `Player #${id}`, position: "FLEX", team: "FA", injuryStatus: "Healthy", byeWeek: 0, seasonPpg: 0, projectedPoints: 0, age: 0, exp: 0, posRank: 99, ovrRank: 999 };
@@ -3578,7 +3578,7 @@ function renderRosterRow({ id, slot }, showBye) {
   return `<tr>
     <td><span class="pos-pill" style="${posBadgeStyle(m.position)}">${draftEscapeHtml(label && isPosEligible(m.position, slot) ? label : m.position)}</span></td>
     <td class="roster-who"><div>${renderComparisonPortrait(m)}<div class="roster-name">
-      <strong><span title="${draftEscapeHtml(m.name)}">${draftEscapeHtml(m.name)}</span>${logo ? `<img src="${draftEscapeHtml(logo)}" alt="${draftEscapeHtml(m.team)}" title="${draftEscapeHtml(m.team)}" onerror="this.replaceWith(this.alt)" />` : ` <small>${draftEscapeHtml(m.team || "FA")}</small>`}${status ? `<em class="${severe ? "is-out" : ""}" title="${draftEscapeHtml(status)}">${draftEscapeHtml(status[0])}<span>${draftEscapeHtml(status.slice(1))}</span></em>` : ""}</strong>
+      <strong><span title="${draftEscapeHtml(m.name)}">${draftEscapeHtml(m.name)}</span>${logo ? `<img src="${draftEscapeHtml(logo)}" alt="${draftEscapeHtml(m.team)}" title="${draftEscapeHtml(m.team)}" onerror="this.replaceWith(this.alt)" />` : ` <small>${draftEscapeHtml(m.team || "FA")}</small>`}${status ? `<em class="${severe ? "is-out" : ""}" title="${draftEscapeHtml(status)}">${draftEscapeHtml(status[0])}<span>${draftEscapeHtml(status.slice(1))}</span></em>` : ""}${mark ? `<b class="roster-mark is-${mark.toLowerCase()}">${mark}</b>` : ""}</strong>
       <small>${draftEscapeHtml(m.position)}${ranked ? ` #${m.posRank}<span class="roster-overall"> · #${m.ovrRank} overall</span>` : ""}${matchup ? `<span class="roster-inline-game"> · ${matchup}</span>` : ""}</small>
     </div></div></td>
     <td class="roster-game">${matchup || "--"}</td>
@@ -3589,11 +3589,11 @@ function renderRosterRow({ id, slot }, showBye) {
   </tr>`;
 }
 
-function renderRosterPanel({ title, entries }, showBye) {
+function renderRosterPanel({ title, entries }, showBye, marks) {
   return `<section class="roster-panel"><table>
     <caption>${title} <span>${entries.filter(entry => entry.id).length}</span></caption>
     <thead><tr><th scope="col"><span class="sr-only">Position</span></th><th scope="col">Player</th><th scope="col" class="roster-game">Game</th>${showBye ? '<th scope="col" class="roster-extra">Bye</th>' : ""}<th scope="col" class="roster-extra">Age</th><th scope="col" title="Season points per game">Avg</th><th scope="col" title="Projected points, week ${state.week}">Proj</th></tr></thead>
-    <tbody>${entries.map(entry => renderRosterRow(entry, showBye)).join("")}</tbody></table></section>`;
+    <tbody>${entries.map(entry => renderRosterRow(entry, showBye, marks.get(entry.id))).join("")}</tbody></table></section>`;
 }
 
 // Where this team's players at each position rank in the league, by total player value.
@@ -3612,12 +3612,14 @@ function renderRosterSummary(tm) {
   const [name, owner] = splitTeamLabel(tm);
   const allPlay = getWeeklyLuckByRoster()?.get(String(tm.rosterId));
   const teams = state.managers.length;
-  const projected = tm.starters.reduce((sum, id) => sum + (state.players[id]?.projectedPoints || 0), 0);
+  const projectedFor = team => team.starters.reduce((sum, id) => sum + (state.players[id]?.projectedPoints || 0), 0);
+  const projected = projectedFor(tm), opponent = state.managers[getScheduledOpponentIndex(tm)];
   const stat = (label, value, detail = "") => `<div class="roster-stat"><dt>${label}</dt><dd>${value}${detail ? ` <small>${detail}</small>` : ""}</dd></div>`;
   document.getElementById("rosterSummary").innerHTML = `
     <div class="roster-team">${renderTeamAvatarHTML(tm)}<div><strong>${draftEscapeHtml(name)}</strong><small>${owner ? `${draftEscapeHtml(owner)} · ` : ""}${tm.wins}-${tm.losses}${tm.ties ? `-${tm.ties}` : ""}</small></div></div>
     <dl class="roster-stats">
       ${stat(`Week ${state.week} projection`, projected.toFixed(1))}
+      ${opponent && projectedFor(opponent) > 0 ? stat(`vs ${draftEscapeHtml(splitTeamLabel(opponent)[0])}`, projectedFor(opponent).toFixed(1), projected >= projectedFor(opponent) ? `you lead by ${(projected - projectedFor(opponent)).toFixed(1)}` : `you trail by ${(projectedFor(opponent) - projected).toFixed(1)}`) : ""}
       ${stat("Power rank", `#${tm.currentRank}`, `of ${teams}`)}
       ${allPlay ? stat("All-play", `${allPlay.allPlayWins}-${allPlay.allPlayLosses}`) : stat("Scoring rank", `#${tm.allPlayL + 1}`, `of ${teams}`)}
       ${stat("Points for", tm.pf.toFixed(1), tm.maxPf > 0 ? `${tm.eff.toFixed(0)}% of best` : "")}
@@ -3643,11 +3645,34 @@ function renderRosterTab(idx) {
   [{ title: "Injured reserve", entries: byProjection(reserve) }, { title: "Taxi squad", entries: byProjection(taxi) }]
     .filter(panel => panel.entries.length).sort((a, b) => b.entries.length - a.entries.length)
     .forEach(panel => columns[height(columns[0]) <= height(columns[1]) ? 0 : 1].push(panel));
+  const marks = window.FFOLineupCalls.marks(renderRosterLineup(tm));
   const showBye = tm.players.some(id => state.players[id]?.byeWeek >= state.week);
   document.getElementById("rosterBoard").innerHTML = columns.map(column =>
-    `<div class="roster-column">${column.map(panel => renderRosterPanel(panel, showBye)).join("")}</div>`).join("");
+    `<div class="roster-column">${column.map(panel => renderRosterPanel(panel, showBye, marks)).join("")}</div>`).join("");
   renderRosterWaivers();
 }
+
+// Start or sit calls for your own team, above the roster. Returns them so the roster can mark the same players.
+function renderRosterLineup(manager = state.managers[Number(document.getElementById("teamSelect")?.value || 0)]) {
+  const host = document.getElementById("rosterLineup");
+  const own = manager && !(state.userId && manager.ownerId && String(manager.ownerId) !== String(state.userId));
+  const calls = own ? window.FFOLineupCalls.forTeam(manager) : null;
+  host.hidden = !calls;
+  host.innerHTML = calls ? window.FFOLineupCalls.html(calls, { open: Boolean(host.querySelector(".lc-close")?.open) }) : "";
+  return calls;
+}
+
+// Start or sit and My Roster use the same week-by-week scores and betting lines, loaded only while one of them is open.
+const isStartSitOpen = () => ["tab-compare", "tab-roster"].includes(document.querySelector(".tab-page.active")?.id);
+function renderStartSitViews() {
+  renderStartSitAdvice();
+  if (document.getElementById("tab-roster")?.classList.contains("active")) renderRosterLineup();
+}
+document.getElementById("rosterLineup")?.addEventListener("click", event => {
+  const compare = event.target.closest("[data-lineup-compare]"), open = event.target.closest("[data-lineup-open]");
+  if (compare) openPlayerComparison(...compare.dataset.lineupCompare.split(","));
+  if (open) activateTab(open.dataset.lineupOpen, { navigate: true, focus: true });
+});
 
 // Waiver Planner's moves for your own team, under the roster.
 function renderRosterWaivers() {
@@ -5052,7 +5077,7 @@ function renderOptimizerTab(idx) {
   const unchangedRows = document.createElement("div");
   unchangedRows.className = "optimizer-unchanged-list";
   const scorePhase = state.week < state.currentNflWeek ? "FINAL" : (state.week === state.currentNflWeek ? "THIS WEEK" : "UPCOMING");
-  let subCnt = 0, openSlotCount = 0;
+  let subCnt = 0, flipCount = 0, openSlotCount = 0;
 
   opt.slots.forEach((slot, index) => {
     const oPl = opt.filled[index] || emptyPlayer("No Eligible Player", slot);
@@ -5069,7 +5094,10 @@ function renderOptimizerTab(idx) {
     const lost = Number(oPl.projectedPoints || 0) - Number(cPl.projectedPoints || 0);
     const isSub = oPl.id !== cPl.id && lost > 0.04;
     const isSev = isSub && (lost >= 3.0 || cPl.projectedPoints <= 0.1);
-    if (isSub) subCnt++;
+    // Same rule as My Roster: a gap this small is no reason to change anything.
+    const isFlip = isSub && cPl.id !== "0" && cPl.projectedPoints > 0.1 && !["Out", "IR", "PUP", "Suspended"].includes(cPl.injuryStatus) && !FFOLineupCalls.worthSwitching(lost, oPl.injuryStatus, cPl.injuryStatus);
+    if (isFlip) flipCount++;
+    else if (isSub) subCnt++;
     if (oPl.id === "0") openSlotCount++;
 
     const row = document.createElement("div");
@@ -5080,7 +5108,7 @@ function renderOptimizerTab(idx) {
       return;
     }
     row.className = "opt-row" + (isSev ? " sev" : (isSub ? " warn" : ""));
-    const slotMessage = oPl.id === "0" ? `Open ${draftEscapeHtml(slot)}` : (isSub ? `${draftEscapeHtml(slot)}<br>+${lost.toFixed(1)} projected` : `✓ ${draftEscapeHtml(slot)}`);
+    const slotMessage = oPl.id === "0" ? `Open ${draftEscapeHtml(slot)}` : (isSub ? `${draftEscapeHtml(slot)}<br>+${lost.toFixed(1)} projected${isFlip ? "<br>Coin flip" : ""}` : `✓ ${draftEscapeHtml(slot)}`);
     row.innerHTML = `${renderOptimizerPlayerCard(cPl, "current", scores, scorePhase)}<div class="opt-slot-result ${oPl.id === "0" ? "suboptimal" : isSev ? "severe" : isSub ? "suboptimal" : "optimal"}">${slotMessage}</div>${renderOptimizerPlayerCard(oPl, "optimal", scores, scorePhase)}`;
     rowsEl.appendChild(row);
   });
@@ -5108,7 +5136,8 @@ function renderOptimizerTab(idx) {
   document.getElementById("optCurTot").innerHTML = `<small>Your lineup</small>${renderOptimizerTotal(currentPlayers, scores, scorePhase)}`;
   document.getElementById("optBestTot").innerHTML = `<small>Projected best${projectedGain >= 0.05 ? ` <em>+${projectedGain.toFixed(1)}</em>` : ""}</small>${renderOptimizerTotal(opt.filled.filter(Boolean), scores, scorePhase)}`;
   document.getElementById("optSubAlert").textContent = [
-    subCnt ? `${subCnt} projected upgrade${subCnt === 1 ? "" : "s"}` : "Lineup optimized",
+    subCnt ? `${subCnt} projected upgrade${subCnt === 1 ? "" : "s"}` : flipCount ? "No change needed" : "Lineup optimized",
+    flipCount ? `${flipCount} coin flip${flipCount === 1 ? "" : "s"}` : "",
     openSlotCount ? `${openSlotCount} open slot${openSlotCount === 1 ? "" : "s"}` : ""
   ].filter(Boolean).join(" · ");
 }
@@ -6820,6 +6849,7 @@ function buildWeeklyRecommendations(waiverCandidates) {
     const gain = (best.projectedPoints || 0) - (current.projectedPoints || 0);
     if (!Number.isFinite(gain) || gain < 0.5) return;
     const unavailable = ["Out", "IR", "PUP", "Suspended"].includes(current.injuryStatus) || current.byeWeek === state.week;
+    if (!unavailable && !FFOLineupCalls.worthSwitching(gain, best.injuryStatus, current.injuryStatus)) return;
     recommendations.push({
       priority: unavailable || gain >= 5 ? 100 + gain : 65 + gain, level: unavailable || gain >= 5 ? "urgent" : "high", confidence: gain >= 5 ? "Medium" : "Low", actionKind: "lineup",
       type: "Start / sit", playerId: best.id, title: `Start ${best.name} over ${current.name}`,
@@ -10480,7 +10510,7 @@ function getPlayerSeasonLog(player) {
   const season = String(state.activeLeague?.season || state.season), key = `${season}:${player.id}`;
   const saved = playerSeasonLogs.get(key);
   if (!saved || (saved.error && Date.now() - saved.at > PLAYER_LOG_RETRY_MS)) {
-    if (!document.getElementById("tab-compare")?.classList.contains("active")) return { reason: "" };
+    if (!isStartSitOpen()) return { reason: "" };
     const entry = { at: Date.now() };
     playerSeasonLogs.set(key, entry);
     const feed = kind => fetchJson(`https://api.sleeper.app/${kind}/nfl/player/${encodeURIComponent(player.id)}?season_type=regular&season=${encodeURIComponent(season)}&grouping=week`);
@@ -10488,7 +10518,7 @@ function getPlayerSeasonLog(player) {
     Promise.all([feed("stats"), feed("projections").catch(() => null)])
       .then(([stats, projections]) => { Object.assign(entry, { stats: stats || {}, projections }); })
       .catch(error => { Object.assign(entry, { error: error.message, at: Date.now() }); })
-      .finally(renderStartSitAdvice);
+      .finally(renderStartSitViews);
     return { reason: "Loading week-by-week scores…" };
   }
   if (saved.error) return { reason: "Week-by-week scores could not be loaded. Pick the player again in a minute to retry." };
@@ -10518,7 +10548,7 @@ function getTeamExpectedPoints(player) {
   if (state.workspaceSnapshot || state.activeLeague?.isDemo || player.isDemo || state.activeLeague?.provider === "yahoo") return null;
   const source = cardFiles.backfields;
   if (!source.data) {
-    if (!source.load && !(Date.now() - source.failedAt < PLAYER_LOG_RETRY_MS) && document.getElementById("tab-compare")?.classList.contains("active")) loadCardFile("backfields", renderStartSitAdvice);
+    if (!source.load && !(Date.now() - source.failedAt < PLAYER_LOG_RETRY_MS) && isStartSitOpen()) loadCardFile("backfields", renderStartSitViews);
     return null;
   }
   const { season, week, teams } = source.data;

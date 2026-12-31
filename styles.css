@@ -2462,3 +2462,31 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
   .roster-stat dd { font-size:14px; }
   .roster-strength { width:100%; grid-template-columns:repeat(4,1fr); }
 }
+.rw-head a { color:var(--accent); font-weight:700; }
+.lc-todo { color:var(--warn); }
+.lc-set { color:var(--good); }
+.lc-close { border-top:1px solid var(--border); }
+.lc-close summary { padding:9px 12px; color:var(--text-muted); font-size:12px; cursor:pointer; }
+.lc-close summary b, .lc-check p b { color:var(--text-main); }
+.rw-moves li.lc-check { display:block; }
+.rw-player small.is-over { font-weight:700; }
+.rw-player small b { color:var(--text-main); }
+.lc-verdict { font-weight:700; }
+.rw-value .lc-verdict:is(.is-clear,.is-good) { color:var(--good); }
+.rw-value .lc-verdict.is-flip { color:var(--text-muted); }
+.rw-value strong.lc-verdict { font-size:14px; }
+.rw-value .lc-verdict.is-close { color:var(--warn); }
+.rw-value .lc-verdict.is-must { color:var(--bad); }
+.lc-why { display:flex; flex-wrap:wrap; align-items:center; gap:2px 14px; min-width:0; }
+.lc-why:empty { display:none; }
+.lc-why p b { color:var(--text-main); }
+.lc-why button { min-height:0; padding:4px 0; border:0; background:none; box-shadow:none; color:var(--accent); font-size:12px; font-weight:700; }
+.lc-why button:hover { background:none; text-decoration:underline; }
+.roster-mark { flex:none; padding:1px 6px; border-radius:5px; font-size:10px; }
+.roster-mark.is-start { background:var(--good-bg, var(--bg-base)); color:var(--good); }
+.roster-mark.is-sit { background:var(--bad-bg); color:var(--bad); }
+@media (max-width:760px) {
+  #rosterLineup .rw-player { align-items:flex-start; }
+  #rosterLineup .rw-player small, #rosterLineup .rw-player strong > span { white-space:normal; }
+  #rosterLineup .lc-why { grid-column:1 / -1; }
+}
