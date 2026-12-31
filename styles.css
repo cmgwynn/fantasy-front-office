@@ -102,6 +102,9 @@ button:active { transform:translateY(1px); }
 .monetization-disclosure { flex-basis:100%; color:var(--text-muted); font-size:9px; }
 
 .site-footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 16px; border-top:1px solid var(--border); padding-top:4px; color:var(--text-muted); font-size:12px; }
+.data-credit { margin:16px 0 0; color:var(--text-muted); font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
+.data-credit > summary { width:fit-content; padding:12px 0; cursor:pointer; }
+.data-credit a { color:inherit; }
 .site-footer nav { display:flex; flex-wrap:wrap; gap:16px; }
 .site-footer a { display:inline-flex; align-items:center; min-height:44px; color:var(--text-muted); text-decoration:none; }
 .site-footer a:hover { color:var(--text-main); text-decoration:underline; }
@@ -822,9 +825,8 @@ th[aria-sort="descending"] .th-sort-icon::after { content:"▼"; opacity:1; }
 .gm-action-controls button { min-height:30px; padding:6px 9px; font-size:10px; }
 .gm-action-state { color:var(--good); font-size:10px; font-weight:800; }
 #tab-inbox { gap:14px; }
-#gmBriefing[hidden], #gmInboxDataDetails[hidden] { display:none; }
+#gmBriefing[hidden] { display:none; }
 #gmInboxContext:empty { display:none; }
-#gmInboxDataDetails { border:0; padding:0; }
 #tab-inbox.is-empty { gap:12px; }
 #tab-inbox.is-empty .draft-heading { margin-bottom:2px; }
 #tab-inbox.is-empty #gmBriefing { max-width:760px; padding:4px 0; border:0; background:transparent; }
@@ -1522,7 +1524,7 @@ button.gd-alert:disabled { cursor:default; opacity:1; }
 /* GM Inbox: all-leagues view */
 .gm-all[hidden] { display:none; }
 .gm-all { display:flex; flex-direction:column; gap:14px; }
-.tab-page.is-all-leagues > :is(#gmInboxSummary, #gmScoreboard, #gmInboxDataDetails, .gm-queue, #gmChecklist, #gmSchedule, .gm-secondary:not(#gmPortfolioDetails)) { display:none !important; }
+.tab-page.is-all-leagues > :is(#gmInboxSummary, #gmScoreboard, .gm-queue, #gmChecklist, #gmSchedule, .gm-secondary:not(#gmPortfolioDetails)) { display:none !important; }
 .gm-all-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap:12px; }
 .gm-all-card { display:flex; flex-direction:column; gap:10px; padding:14px; border:1px solid var(--border); border-top:3px solid var(--border); border-radius:12px; background:var(--bg-card); min-width:0; }
 .gm-all-card.is-winning { border-top-color:var(--good); } .gm-all-card.is-losing { border-top-color:var(--bad); } .gm-all-card.is-close { border-top-color:var(--warn); }

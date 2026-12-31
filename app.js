@@ -809,13 +809,16 @@ function renderDecisionDataStatus() {
   status.textContent = result.text;
   status.classList.toggle("has-errors", result.warning);
   const scoring = document.getElementById("scoringCoverage");
+  const warning = document.getElementById("scoringWarning");
   scoring.hidden = !state.activeLeague || document.getElementById("tab-connect").classList.contains("active");
+  warning.hidden = true;
   if (!scoring.hidden) {
     const report = state.activeLeague.provider === "yahoo" ? { summary: "Imported point totals must already reflect your league scoring. Re-import to update; these totals are not independently verified." } :
       FFOScoring.describe(state.activeLeague.scoringSettings || {}, state.activeLeague.provider);
     const issue = getScoringDecisionIssue();
-    document.getElementById("scoringCoverageSummary").textContent = issue ? "Scoring coverage incomplete — review before acting" : "Scoring and projection sources";
-    document.getElementById("scoringCoverageDetail").textContent = `${issue} ${getProjectionGapNote()} ${report.summary} ${getProjectionSourceNote()}`.trim();
+    warning.hidden = !issue;
+    warning.textContent = issue;
+    document.getElementById("scoringCoverageDetail").textContent = `${getProjectionGapNote()} ${report.summary} ${getProjectionSourceNote()} Suggestions are estimates. Review and submit changes in your league.`.trim();
   }
 }
 
@@ -3845,7 +3848,7 @@ function updateTradeEvaluation() {
   }
 
   consoleEl.innerHTML = `<div class="trade-impact-grid">${[[nameA, impact.teamA], [nameB, impact.teamB]].map(([name, result]) => `<div><strong>${draftEscapeHtml(name)}</strong><span>${result.before.toFixed(1)} → ${result.after.toFixed(1)} projected starter points</span><b style="color:var(--${result.delta >= 0 ? "good" : "bad"})">${result.delta >= 0 ? "+" : ""}${result.delta.toFixed(1)} this week</b></div>`).join("")}</div>
-    <p class="comparison-note">${draftEscapeHtml(getProjectionSourceNote())} ${state.gameDayScheduleAvailable ? "Known kickoff locks respected." : "Kickoff locks unverified."} Assumes immediate availability; verify trade deadlines, reserve eligibility and processing time.</p>${warningsHtml}
+    <p class="comparison-note">${draftEscapeHtml(getProjectionWarning())} ${state.gameDayScheduleAvailable ? "Known kickoff locks respected." : "Kickoff locks unverified."} Assumes immediate availability; verify trade deadlines, reserve eligibility and processing time.</p>${warningsHtml}
     <details><summary>Asset values &amp; longer-term estimates</summary>
     <p>Model asset value: ${adjA} vs ${adjB} (${ratio.toFixed(1)}% match). Not a probability of acceptance.</p>
     <p>ROS starter estimate: ${draftEscapeHtml(nameA)} ${dA >= 0 ? "+" : ""}${dA.toFixed(1)} · ${draftEscapeHtml(nameB)} ${dB >= 0 ? "+" : ""}${dB.toFixed(1)} points/game.</p>
@@ -6940,7 +6943,6 @@ async function renderGMInbox(forceRefresh = false) {
       renderOnboardingCard(briefing);
     }
     document.getElementById("gmInboxContext").textContent = "";
-    document.getElementById("gmInboxDataDetails").hidden = true;
     summary.hidden = true;
     list.innerHTML = "";
     renderInboxSchedule(null);
@@ -6998,8 +7000,6 @@ async function renderGMInbox(forceRefresh = false) {
   renderGameDayChecklist(selectedManager);
   if (document.getElementById("inboxRecap")?.open) renderLeagueNewsletter();
   if (getInboxScope() !== "all") document.getElementById("gmInboxContext").textContent = `Week ${state.week}${state.activeLeague.isDemo ? " · Demo" : ""} · ${selectedManager?.teamName || "Your roster"}${urgentCount ? ` · ${urgentCount} urgent decision${urgentCount === 1 ? "" : "s"}` : ""}`;
-  document.getElementById("gmInboxDataDetails").hidden = false;
-  document.getElementById("gmInboxDataNote").textContent = `${getScoringDecisionIssue()} ${getProjectionSourceNote()} Suggestions are estimates. Review and submit changes in your league.`.trim();
   const leagueRecords = Object.values(feedback).filter(record => record.leagueKey === leagueKey);
   const rated = leagueRecords.filter(record => typeof record.helpful === "boolean");
   const helpfulRate = rated.length ? `${Math.round(rated.filter(record => record.helpful).length / rated.length * 100)}% helpful · ${rated.length} ratings` : "No ratings yet";
@@ -9762,12 +9762,19 @@ function renderTeamGrades() {
       return `<article class="team-grade-player">${renderPlayerProfile(player, `${player.projectedPoints.toFixed(1)} projected · ${assigned ? "Optimized starter" : "Depth"}`)}<span class="grade-pill" title="Relative to league-rostered players at this position">${escape(seasonLoading ? "…" : individual.letter)}</span></article>`;
     }).join("")}</div></section>`;
   }).join("");
-  container.innerHTML = `<section class="gm-briefing"><div class="draft-eyebrow">WEEK ${state.week} LINEUP${state.activeLeague.isDemo ? " · FICTIONAL DEMO" : ""}</div><h3>${escape(manager.teamName)}</h3><div class="team-grade-letter">Grade ${grade.letter}</div><p>Strength index: <strong>${grade.index.toFixed(1)}</strong> (league average = 100) · Projected rank: #${report.rank} of ${report.teamCount} (ties share a rank)</p><p>Optimized lineup: <strong>${lineup.total.toFixed(1)} pts</strong> · League average: ${average.toFixed(1)} pts</p><p class="comparison-note">${escape(getProjectionSourceNote())}</p></section>
+  container.innerHTML = `<section class="gm-briefing"><div class="draft-eyebrow">WEEK ${state.week} LINEUP${state.activeLeague.isDemo ? " · FICTIONAL DEMO" : ""}</div><h3>${escape(manager.teamName)}</h3><div class="team-grade-letter">Grade ${grade.letter}</div><p>Strength index: <strong>${grade.index.toFixed(1)}</strong> (league average = 100) · Projected rank: #${report.rank} of ${report.teamCount} (ties share a rank)</p><p>Optimized lineup: <strong>${lineup.total.toFixed(1)} pts</strong> · League average: ${average.toFixed(1)} pts</p>${getProjectionWarning() ? `<p class="comparison-note">${escape(getProjectionWarning())}</p>` : ""}</section>
     <p class="comparison-note team-grade-basis">${escape(basis)}</p>
     <div class="team-grade-units">${groups}</div>
     <details class="tool-disclosure"><summary>Why this grade?</summary><p class="comparison-note">Index = optimized weekly points ÷ league average × 100. A: 110 or higher; B: 100–under 110; C: 90–under 100; D: 80–under 90; F: under 80. Grades use unrounded values. The headline grade is this week's lineup strength, not a season result, dynasty valuation, championship probability, or draft grade.</p><p class="comparison-note">Season player grades: weighted pts/game = 60% rest-of-season projected points per scheduled game (league scoring, byes excluded) + 40% this season's points per game played, then adjusted up to ±8% for remaining schedule (positional defense ranks). Players are ranked against every NFL player at their position. The letter compares that rank to how many of that position start across this league (QB in superflex counts most): A top quarter, B top 60%, C startable, D just below, F deeper or no projected games. Unit grades compare your top starters' weighted value with the league average. Without live current-season data, player grades fall back to this week's projection vs league-rostered peers.</p><p class="comparison-note">Uses active rosters and configured starter slots. IR and taxi players are excluded. Kickoff locks are intentionally ignored to compare roster strength, not recommend legal lineup changes. Zero projections remain zero; they can mean missing provider coverage. FLEX contributions depend on optimizer allocation.</p>
     <div class="table-wrap"><table class="comparison-table"><caption>Optimized starter-group contributions</caption><thead><tr><th scope="col">Starter group</th><th scope="col">Assigned players</th><th scope="col">Your pts</th><th scope="col">League avg</th><th scope="col">Gap</th><th scope="col">Grade</th></tr></thead><tbody>${rows}</tbody></table></div></details>
     <section class="comparison-card"><h3>Improvement priorities</h3><ul class="team-grade-priorities">${priorities.map(item => `<li>${escape(item)}</li>`).join("")}</ul><p class="comparison-note">A low grade does not imply a trade is necessary. Validate projections and availability first; use Player Compare for roster-specific scenarios.</p></section>`;
+}
+
+// Tools show the source note only when the projections are not live or not verified.
+function getProjectionWarning() {
+  const live = !state.workspaceSnapshot && !state.activeLeague?.isDemo && state.activeLeague?.provider !== "yahoo" &&
+    !state.dataErrors.projections && state.dataFreshness.projections;
+  return live ? "" : getProjectionSourceNote();
 }
 
 function getProjectionSourceNote() {
@@ -10107,7 +10114,7 @@ function renderPlayerComparison(refreshChoices = true) {
   const scenario = getComparisonRosterScenario(playerA, playerB, manager);
   const scenarioHtml = scenario.reason ? `<p>${escape(scenario.reason)}</p>` :
     `<h3>${escape(scenario.label)}</h3><p>${escape(scenario.aLabel)}: <strong>${format(scenario.a)} pts</strong></p><p>${escape(scenario.bLabel)}: <strong>${format(scenario.b)} pts</strong></p><p class="comparison-edge">Change: ${scenario.delta > 0 ? "+" : ""}${format(scenario.delta)} projected lineup pts</p>`;
-  results.innerHTML = `<section class="gm-briefing"><h3>Scoring context</h3><p>${escape(state.activeLeague?.name || "No league connected")} · Week ${state.week} · Reception scoring: ${escape(String(state.activeLeague?.scoringSettings?.rec ?? 1))} pts/rec</p><p class="comparison-note">${escape(getProjectionSourceNote())} Season PPG and trade values can be model-derived, not verified historical results.</p>${playerA.position !== playerB.position ? "<p>Different positions: raw points are not a like-for-like replacement or a trade fairness verdict.</p>" : ""}</section>
+  results.innerHTML = `<section class="gm-briefing"><h3>Scoring context</h3><p>${escape(state.activeLeague?.name || "No league connected")} · Week ${state.week} · Reception scoring: ${escape(String(state.activeLeague?.scoringSettings?.rec ?? 1))} pts/rec</p><p class="comparison-note">${escape(getProjectionWarning())} Season PPG and trade values can be model-derived, not verified historical results.</p>${playerA.position !== playerB.position ? "<p>Different positions: raw points are not a like-for-like replacement or a trade fairness verdict.</p>" : ""}</section>
     <div class="table-wrap"><table class="comparison-table"><caption>Player metrics; positive B − A favors Player B on that metric only</caption><thead><tr><th scope="col">Metric</th><th scope="col">Player A</th><th scope="col">Player B</th><th scope="col">B − A</th></tr></thead><tbody>${rows}</tbody></table></div>
     <section class="gm-briefing comparison-scenario">${scenarioHtml}<p class="comparison-note">Selected roster: ${escape(manager?.teamName || "none")}. Uses optimized lineups, eligible slots, and known kickoff locks. Positive point changes are estimates, not guaranteed gains. Missing schedule data means locks cannot be verified. Check provider rules, roster limits, and waivers before acting.</p></section>`;
 }
