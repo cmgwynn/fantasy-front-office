@@ -621,9 +621,14 @@ button.my-league:hover { border-color:var(--accent); background:#20262A; }
 .analytics-controls #analyticsGraphSelect { width:auto; min-width:360px; }
 .analytics-controls #analyticsSortKey { width:auto; min-width:190px; border-color:rgba(48,209,88,0.5); }
 .analytics-chart-card { padding:16px; }
-.analytics-chart { width:100%; height:380px; background:var(--bg-card); border-radius:10px; display:block; }
+.analytics-chart { width:100%; height:560px; background:var(--bg-card); border-radius:10px; display:block; }
 #analyticsTable .team-logo-sm, #analyticsTable .avatar[src*="/team_logos/"] { background:transparent; border-radius:0; padding:0; object-fit:contain; }
-.analytics-chart-help { color:var(--text-muted); font-size:10px; line-height:1.4; }
+.analytics-chart-help { margin-bottom:10px; color:var(--text-muted); font-size:12px; line-height:1.45; }
+.analytics-plot { position:relative; }
+.analytics-tip { position:absolute; z-index:2; display:grid; gap:2px; width:max-content; max-width:240px; padding:8px 11px; border:1px solid var(--border); border-radius:8px; background:var(--bg-base); box-shadow:0 6px 18px rgba(0,0,0,0.4); color:var(--text-muted); font-size:12px; transform:translateX(-50%); pointer-events:none; }
+.analytics-tip[hidden] { display:none; }
+.analytics-tip strong { color:var(--text-main); font-size:13px; }
+.analytics-tip b { color:var(--text-main); }
 .draft-companion-controls { display:flex; flex-direction:column; gap:10px; }
 .league-matchup-cards, .coverage-week-cards, .trade-target-offers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr)); gap:12px; }
 .league-matchup-card, .coverage-week-card, .trade-target-offer { padding:16px; border:1px solid var(--border); border-radius:12px; background:linear-gradient(135deg,var(--accent-bg),var(--bg-panel) 65%,var(--score-blue-bg)); display:flex; flex-direction:column; gap:10px; min-width:0; }
@@ -1075,7 +1080,7 @@ button:disabled { cursor:not-allowed; opacity:0.45; }
   .analytics-controls .analytics-field { align-items:stretch; flex-direction:column; gap:4px; min-width:0; }
   .analytics-controls select { width:100% !important; min-width:0 !important; }
   .analytics-chart-card { padding:10px; }
-  .analytics-chart { height:320px; }
+  .analytics-chart { height:480px; }
   .alert-controls select { flex-basis:100%; }
   .alert-controls button { flex:1 1 150px; }
   .header-status-group { justify-content:space-between; }
@@ -1118,7 +1123,7 @@ button:disabled { cursor:not-allowed; opacity:0.45; }
   .analytics-controls select { width:100% !important; min-width:0 !important; min-height:34px; padding:5px 7px; font-size:11px; }
   .analytics-controls button { min-height:34px; padding:6px 9px; font-size:11px; }
   .analytics-chart-card { padding:10px; }
-  .analytics-chart { height:290px; }
+  .analytics-chart { height:320px; }
   .analytics-value-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 
