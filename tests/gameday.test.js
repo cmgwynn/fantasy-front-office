@@ -412,3 +412,20 @@ test("the active Gameday timer retries first-load failures and rolls over even w
   assert.equal(gameday.data.week, 10);
   assert.ok(requests.some(url => url.includes("/matchups/10")));
 });
+
+test("a provider outage pauses automatic retries, and opening Gameday tries again", async () => {
+  const live = { fail: "/scoreboard" };
+  const { gameday, clock, requests } = await load({ live, allowFailure: true });
+  const boards = () => requests.filter(url => url.includes("/scoreboard")).length;
+  await gameday.ensureData();
+  const before = boards();
+  for (let i = 0; i < 20; i++) await gameday.ensureData();
+  assert.equal(boards(), before, "Views that ask again during an outage must not send more requests.");
+  clock.now += 60001;
+  await gameday.ensureData();
+  assert.equal(boards(), before + 1);
+  delete live.fail;
+  gameday.activate();
+  await gameday.ensureData();
+  assert.equal(gameday.freshness.error, "");
+});
