@@ -322,15 +322,14 @@
     root.setAttribute("aria-busy", String(loading));
     const share = document.querySelector('[data-share-card="history"]');
     const toggle = document.getElementById("leagueHistoryScope");
-    const about = document.getElementById("leagueHistoryAbout");
     const view = currentView();
     if (share) share.hidden = !view || loading;
     if (toggle) toggle.hidden = !view?.linked;
-    if (about) about.textContent = "";
     const retry = '<button type="button" class="btn-builder-action" data-history-retry>Try again</button>';
     const seasonErrors = leagueRecordsCache.get(key)?.errors || [];
     if (!view) {
       root.innerHTML = "";
+      setPageNote("leagueHistoryAbout", "");
       status.innerHTML = !league ? "Connect a league to see its history."
         : loading || leagueRecordsLoads.has(key) ? "Loading your league's history…"
         : state.workspaceSnapshot ? "This saved copy has no past results. Reconnect the league to load them."
@@ -363,7 +362,7 @@
       <section aria-labelledby="lhManagersTitle"><h3 id="lhManagersTitle">${scope === "all" ? "Managers" : "Teams"}</h3>${managerRows(current, look, scope, myId)}
         ${former.length ? `<details class="tool-disclosure"><summary>Former managers (${former.length})</summary>${managerRows(former, look, scope, myId)}</details>` : ""}</section>
       ${ids.length > 1 ? `<section aria-labelledby="lhRivalryTitle"><h3 id="lhRivalryTitle">Head to head</h3><div class="lh-h2h">${gridHtml(history, look, ids, pick)}<div id="lhRivalry" class="lh-rivalry" aria-live="polite">${rivalryHtml(view, look, pick)}</div></div></section>` : ""}`;
-    if (about) about.textContent = `Covers ${scope === "all" ? `${plural(history.timeline.length, "linked Sleeper season")}, up to 10` : `the ${league.season} season`}. Records, scores and streaks use finished regular-season games. Titles and finishes come from Sleeper's playoff brackets. Managers are matched by account, so a team that changed hands mid-season counts for whoever held it last. "Deserved" wins are what those scores would earn against every other team each week.${history.excludedGames ? ` ${plural(history.excludedGames, "game")} left out because a team had no clear owner.` : ""}`;
+    setPageNote("leagueHistoryAbout", `<p class="comparison-note">Covers ${scope === "all" ? `${plural(history.timeline.length, "linked Sleeper season")}, up to 10` : `the ${league.season} season`}. Records, scores and streaks use finished regular-season games. Titles and finishes come from Sleeper's playoff brackets. Managers are matched by account, so a team that changed hands mid-season counts for whoever held it last. "Deserved" wins are what those scores would earn against every other team each week.${history.excludedGames ? ` ${plural(history.excludedGames, "game")} left out because a team had no clear owner.` : ""}</p>`);
   }
 
   function shareSpec() {

@@ -110,9 +110,12 @@ button:active { transform:translateY(1px); }
 .monetization-disclosure { flex-basis:100%; color:var(--text-muted); font-size:9px; }
 
 .site-footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 16px; border-top:1px solid var(--border); padding-top:4px; color:var(--text-muted); font-size:12px; }
-.data-credit { margin:16px 0 0; color:var(--text-muted); font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
-.data-credit > summary { width:fit-content; padding:12px 0; cursor:pointer; }
-.data-credit a { color:inherit; }
+.page-notes { flex-basis:100%; min-width:0; padding:4px 0 16px; }
+.page-notes > div { display:grid; gap:10px; max-width:90ch; }
+.page-notes > div + div { margin-top:10px; }
+.page-notes p { margin:0; }
+.page-notes .comparison-note a, [data-credit-for] a { display:inline; min-height:0; color:inherit; text-decoration:underline; }
+.usage-beta-paused :is(#pageNotes, #pageNotesToggle), #cardsStatus:empty { display:none; }
 .site-footer nav { display:flex; flex-wrap:wrap; gap:16px; }
 .site-footer a { display:inline-flex; align-items:center; min-height:44px; color:var(--text-muted); text-decoration:none; }
 .site-footer a:hover { color:var(--text-main); text-decoration:underline; }
@@ -1687,7 +1690,7 @@ button.gd-alert:disabled { cursor:default; opacity:1; }
 
 /* Feedback */
 .footer-link-button { min-height:44px; padding:0; border:0; background:none; color:var(--text-muted); font:inherit; font-weight:inherit; cursor:pointer; }
-.footer-link-button:hover, .footer-link-button:focus-visible { color:var(--text-main); text-decoration:underline; }
+.footer-link-button:hover, .footer-link-button:focus-visible { background:none; color:var(--text-main); text-decoration:underline; }
 .feedback-form { display:flex; flex-direction:column; }
 .feedback-kinds { display:flex; flex-wrap:wrap; gap:8px; margin:0; padding:4px 16px 0; border:0; }
 .feedback-kinds label { cursor:pointer; }
@@ -2216,7 +2219,6 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 #leagueHistoryStatus:empty, #leagueHistoryScope[hidden] { display:none; }
 #leagueHistoryScope { width:fit-content; }
 .lh { display:grid; grid-template-columns:minmax(0,1fr); gap:32px; min-width:0; }
-#tab-records.active ~ #scoringCoverage { display:none; }
 .lh > section { min-width:0; }
 .lh h3 { margin-bottom:12px; font-size:20px; }
 .lh ul, .lh ol { list-style:none; margin:0; padding:0; }
@@ -2307,7 +2309,6 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 .lh-side b { font-size:13px; font-weight:600; color:var(--text-muted); font-variant-numeric:tabular-nums; }
 .lh-side.is-won b { font-weight:800; color:var(--text-main); }
 .lh-playoff-note { margin-top:10px !important; font-size:12px; color:var(--text-muted); }
-.lh-about > * + * { margin-top:12px; }
 @media (max-width:1000px) { .lh-records { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:640px) {
   .lh-records { grid-template-columns:minmax(0,1fr); }

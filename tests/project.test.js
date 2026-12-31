@@ -54,7 +54,7 @@ test("HTML references existing local assets in the expected script order", () =>
   ].map(match => match[1]).filter(asset => !/^(?:[a-z]+:)?\/\//i.test(asset));
 
   assert.ok(assets.length > 0, "Expected local CSS or JavaScript assets.");
-  assert.ok(assets.filter(asset => /\.(?:css|js)\?/.test(asset)).every(asset => asset.endsWith("?v=20261231-wrapped-icons-1")), "CSS and JavaScript assets must use the current release version.");
+  assert.ok(assets.filter(asset => /\.(?:css|js)\?/.test(asset)).every(asset => asset.endsWith("?v=20261231-footer-notes-1")), "CSS and JavaScript assets must use the current release version.");
   for (const asset of assets) {
     assert.ok(fs.existsSync(path.join(root, asset.split("?")[0])), `Missing local asset: ${asset}`);
   }
@@ -113,7 +113,7 @@ test("public information pages and footer expose working local links without loa
     assert.match(html, /Chavous Gwynn/);
     assert.match(html, /United States adults aged 18/);
     assert.doesNotMatch(html, /<script\b/, "Information pages must work without app initialization or provider requests.");
-    assert.match(html, /styles\.css\?v=20261231-wrapped-icons-1/);
+    assert.match(html, /styles\.css\?v=20261231-footer-notes-1/);
   }
   const sandbox = { window: {} };
   vm.runInNewContext(read("monetization-config.js"), sandbox);
@@ -131,7 +131,7 @@ test("side panel extension is downloadable and limited to opening provider pages
     const target = local === "" ? "index.html" : path.extname(local) ? local : `${local}.html`;
     assert.ok(fs.existsSync(path.join(root, target)), `side-panel.html has a missing local link: ${href}`);
   }
-  assert.match(html, /styles\.css\?v=20261231-wrapped-icons-1/);
+  assert.match(html, /styles\.css\?v=20261231-footer-notes-1/);
   assert.match(read("index.html"), /<a id="companionToggle"[^>]*href="\/side-panel"/);
   assert.doesNotMatch(read("app.js"), /window\.open\([^)]*"popup"/, "Provider pages must not open in pop-up windows.");
   const manifest = JSON.parse(read("extension/manifest.json"));
@@ -236,7 +236,10 @@ test("connected layout and page hierarchy avoid redundant introductory cards", (
   assert.doesNotMatch(html + app, /Scoring and projection sources/, "Sources stay out of the way of the tools.");
   assert.ok(html.indexOf('id="scoringCoverage"') > html.indexOf('id="tab-draft"'), "Source caveats remain accessible below every tool.");
   assert.ok(html.indexOf('id="scoringWarning"') < html.indexOf('id="tab-connect"'), "Incomplete scoring is still flagged above the tools.");
-  assert.match(html, /<p class="data-credit">Data: <a href="https:\/\/github\.com\/nflverse/, "nflverse data requires a visible credit.");
+  assert.match(html, /<span data-credit-for="tab-cards" hidden> · Data: <a href="https:\/\/github\.com\/nflverse/, "nflverse data requires a visible credit.");
+  const footer = html.slice(html.indexOf('<footer class="site-footer"'));
+  assert.match(footer, /id="pageNotesToggle" aria-expanded="false" aria-controls="pageNotes"/, "Method notes open from the footer.");
+  for (const id of ["leagueHistoryAbout", "recordsStatus", "careerHistoryPanel", "wrappedNotes", "plannerNotes", "playoffNotes", "scheduleNotes", "cardsSource", "scoringCoverage"]) assert.ok(footer.includes(`id="${id}"`), `${id} belongs in the footer notes.`);
   assert.match(read("styles.css"), /\.connection-fields \.account-field \{ grid-column:1; grid-row:2; \}/);
 });
 
@@ -244,7 +247,7 @@ test("browser regression harness is wired to the app and includes saved-state co
   const html = read("tests/optimizer-regression.html");
   const appHtml = read("index.html");
 
-  assert.match(html, /src="\.\.\/index\.html\?v=20261231-wrapped-icons-1&amp;resume=0"/, "Regression harness must load the current app release without resuming personal snapshots.");
+  assert.match(html, /src="\.\.\/index\.html\?v=20261231-footer-notes-1&amp;resume=0"/, "Regression harness must load the current app release without resuming personal snapshots.");
   assert.doesNotMatch(appHtml, /id="loadRecordsBtn"/, "Records must load automatically without a manual refresh button.");
   assert.match(html, /runOptimizerFixtures/, "Regression harness must execute its fixtures.");
   assert.match(html, /Cross-league queue saves to target budget/, "Saved FAAB state should remain covered.");

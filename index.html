@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-wrapped-icons-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-footer-notes-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -317,38 +317,6 @@
       </div>
       <p id="leagueHistoryStatus" class="comparison-note" role="status"></p>
       <div id="leagueHistory" class="lh"></div>
-      <details class="data-credit lh-about">
-        <summary>About the numbers</summary>
-        <p id="leagueHistoryAbout"></p>
-      <p id="recordsStatus" class="comparison-note" role="status">Connect a league to view records.</p>
-      <div id="leagueRecordsResults"></div>
-      <details class="gm-secondary">
-        <summary>Look up a league record</summary>
-        <label for="recordsQuestion">Ask about the loaded results</label>
-        <select id="recordsQuestion">
-          <option value="highest">Who posted the highest team score?</option>
-          <option value="closest">What was the closest decided matchup?</option>
-          <option value="blowout">What was the biggest margin?</option>
-          <option value="meetings">Which teams met most often?</option>
-          <option value="luck">Who benefited most from matchup scheduling?</option>
-        </select>
-        <p id="recordsAnswer" class="comparison-note" aria-live="polite">Load completed results first. Answers use those results only.</p>
-      </details>
-      <details id="careerHistoryPanel" class="gm-secondary">
-        <summary>Career history &amp; cross-season rivalries</summary>
-        <p class="comparison-note">Sleeper: automatically follows up to 10 linked seasons when opened. Managers are matched by primary owner ID, never by team name or roster number. Only loaded regular-season games count; not verified championships or final finishes.</p>
-        <p id="careerHistoryStatus" class="comparison-note" role="status">Open to load linked Sleeper seasons.</p>
-        <label for="careerHistoryQuestion">Ask the historical record book</label>
-        <select id="careerHistoryQuestion">
-          <option value="wins">Who has the most career wins?</option>
-          <option value="highest">Who posted the highest historical weekly score?</option>
-          <option value="closest">What was the closest historical decided game?</option>
-          <option value="meetings">Which managers have met most often?</option>
-        </select>
-        <p id="careerHistoryAnswer" class="comparison-note" aria-live="polite"></p>
-        <div id="careerHistoryResults"></div>
-      </details>
-      </details>
     </div>
 
     <div id="tab-wrapped" class="tab-page">
@@ -380,9 +348,7 @@
       <p id="powerTrajectoryStatus" class="comparison-note" role="status"></p>
       <canvas id="powerCanvas" class="chart-canvas"></canvas>
       <div id="powerTrajectoryResults"></div>
-      <details class="tool-disclosure"><summary>Forecast method &amp; limits</summary><p class="comparison-note">Solid lines use completed-week standings reconstructed from provider scores. After the regular season ends, the chart shows the real week-by-week results only. Before that, dashed lines are mean simulated standing ranks or cumulative win equivalents (wins + half ties) against each remaining scheduled opponent. They are not the legacy power-score ranks below. Scores use completed-week means and variability, not future player news, NFL byes or lineup projections. Tiebreakers: record, points for, then roster ID. Requires a complete current-season Sleeper schedule and a supported league format; unavailable evidence is never replaced with an invented trajectory.</p></details>
       <div class="table-wrap"><table id="powerTbl"></table></div>
-      <p class="comparison-note">Luck Index = actual wins − expected wins. Expected wins come from All-Play: each week, the share of the league your score would have beaten.</p>
     </div>
 
     <!-- TAB 3: TRADE CENTER -->
@@ -715,22 +681,7 @@
         <label for="cardsTeam">Show<select id="cardsTeam"><option value="ALL">All games</option><option value="ROSTER">Games with my players</option></select></label>
       </div>
       <div id="cardsResults" role="tabpanel" aria-labelledby="cardsTabRB"></div>
-      <details class="gm-action-details"><summary>How to read these cards</summary>
-        <p class="comparison-note"><strong>Projected points</strong> are the main number, scored with your league's rules. When a league rule cannot be scored, you see Sleeper's standard, ½ PPR or PPR total instead, marked "est". Projections and betting lines may already reflect role, weather and opponent, so nothing else on the card is added on top. The rest is there to explain them.</p>
-        <p class="comparison-note"><strong>Role above or below projection</strong> marks a player whose last three games had at least 30% more or less work than the projection assumes. It does not change the projection. We checked over 2,700 past cases since 2021: the next game's work landed closer to the projection than to the recent average in about 6 of 10 cases, and scoring showed no reliable edge either way. Use it as a reason to look for news, such as an injury or a new quarterback, or to break a close call.</p>
-        <p class="comparison-note"><strong>Stadium and weather</strong> sit beside the projection and do not change it. We compared results with projections in games since 2021. Wind of 15 mph or more cost receivers and tight ends about 1 point, and so did rain. Wide receivers in domes gained about half a point. Cold alone made no clear difference, and running backs showed no reliable change from any of these. Those checks used the weather at kickoff, so a forecast days ahead is less certain.</p>
-        <p class="comparison-note" data-cards-for="RB TEAM"><strong>TD chance</strong> is our estimate of a rushing or receiving touchdown. It turns the team's implied points into expected touchdowns, then splits them by where on the field each back has been getting the ball, with recent games counting more. It is not a sportsbook price. <span id="backfieldBacktest"></span></p>
-        <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>TD chance</strong> for receivers and tight ends is our estimate of a rushing or receiving touchdown. It splits the team's expected touchdowns mostly by target volume, partly by where on the field the targets come. It is not a sportsbook price. <span id="downfieldBacktest"></span></p>
-        <p class="comparison-note" data-cards-for="RB TEAM"><strong>Chances</strong> are carries plus targets, not snaps. Snaps and routes by down are not published for free this season. Rows with fewer than 10 plays are marked, because they say little about a role.</p>
-        <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>Targets</strong> and <strong>Air yards</strong> in the ranking are the player's share of the team's total over its last four games, counting only games they were active for. Air yards measure how far downfield the throws were aimed. <strong>Deep</strong> counts throws of 20 or more yards, and <strong>End zone</strong> counts throws into it. On the cards, each bar splits the team's work by player, and rows with fewer than 10 targets are marked because they say little about a role. Snaps and routes are not published for free this season.</p>
-        <p class="comparison-note" data-cards-for="RB TEAM"><strong>Role labels</strong> look at carries plus targets in every game a player was active for. <b>One-week spike</b> means only one starter-sized game (8 or more) in the last three, from someone who was not getting that work before. <b>Lasting role</b> means at least three of the last four. <b>Growing role</b> means the last three were well above what came before; part of that usually fades. <b>Up-and-down role</b> means enough work on average, but not every week. <span id="backfieldRoleCheck"></span></p>
-        <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>Role labels</strong> look at targets in every game a player was active for. <b>One-week spike</b> means only one starter-sized game (4 or more) in the last three, from someone who was not getting that work before. <b>Lasting role</b> means at least three of the last four. <b>Growing role</b> means the last three were well above what came before; part of that usually fades. <b>Up-and-down role</b> means enough work on average, but not every week. <span id="downfieldRoleCheck"></span></p>
-        <p class="comparison-note"><strong>Pickup advice</strong> comes from Waiver Planner, so both tools give the same answer. Check waivers and kickoff times in your league app before you move.</p>
-        <p class="comparison-note" data-cards-for="RB TEAM"><strong>Line yards</strong> credit the blocking: all of a run's first 4 yards, half of yards 5–10, none after that, and extra blame for losses. Ranks are not adjusted for schedule.</p>
-        <p class="comparison-note" data-cards-for="WR TE TEAM">Matchup ranks are separate for wide receivers and tight ends, because many defenses are good against one and not the other. They are not adjusted for schedule.</p>
-      </details>
-      <p id="cardsStatus" class="data-credit" role="status">Player cards load when you open this tool.</p>
-      <p class="data-credit">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Forecasts: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a>. Projections and injury status: Sleeper or your league provider.</p>
+      <p id="cardsStatus" class="comparison-note" role="status">Player cards load when you open this tool.</p>
     </div>
 
     <div id="tab-weekly-matchups" class="tab-page">
@@ -754,7 +705,6 @@
         <p id="weeklyMatchupStatus" class="comparison-note" role="status">Matchup data loads when you open this tool.</p>
         <details id="weeklyMatchupErrors" class="gm-action-details" hidden><summary>Data coverage issues</summary><p id="weeklyMatchupErrorDetails" class="comparison-note"></p></details>
         <div id="weeklyMatchupResults"></div>
-        <details class="gm-action-details"><summary>How rankings &amp; ratings work</summary><p class="comparison-note">Startable minimums: QB 14, RB/WR 8, TE 6 projected points, inclusive. Show all keeps lower projections below those minimums and labels them low output. The top 12 are ranked by projection with 25% of positional defensive allowance deviation, capped at ±10%; this is illustrative, not a new projection or calibrated probability. Projections may already include matchup. Higher matchup ratings are easier: 0–100 percentile of fantasy points allowed to the entire position, using up to six prior completed NFL weeks. At least three games per defense and 24 qualifying defenses are required. Standard/half/PPR scoring only; custom bonuses are not included. Descriptive, not opponent-strength adjusted; not a receiver-versus-cornerback grade. Injuries, role changes and weather can outweigh the matchup. No seeded schedule grades are used here.</p></details>
       </section>
     </div>
 
@@ -1240,10 +1190,6 @@
         </aside>
       </div>
     </div>
-    <details id="scoringCoverage" class="data-credit" hidden>
-      <summary>About the numbers</summary>
-      <p id="scoringCoverageDetail"></p>
-    </details>
   </main>
 </div>
 
@@ -1255,8 +1201,9 @@
 </footer>
 
 <footer class="site-footer" aria-label="Site information">
-  <span>Fantasy Front Office</span>
+  <span>Fantasy Front Office<span data-credit-for="tab-cards" hidden> · Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a></span></span>
   <nav aria-label="Legal and support">
+    <button type="button" class="footer-link-button" id="pageNotesToggle" aria-expanded="false" aria-controls="pageNotes" hidden>About the numbers</button>
     <a href="/tools">Tools</a>
     <button type="button" class="footer-link-button" data-usage-settings>Usage privacy</button>
     <a href="/install" data-install-app>Install app</a>
@@ -1265,36 +1212,97 @@
     <a href="/contact">Contact</a>
     <button type="button" class="footer-link-button" data-feedback>Send feedback</button>
   </nav>
+  <section id="pageNotes" class="page-notes" aria-label="About the numbers" tabindex="-1" hidden>
+    <div data-note-for="tab-records">
+      <div id="leagueHistoryAbout"></div>
+      <p id="recordsStatus" class="comparison-note" role="status">Connect a league to view records.</p>
+      <div id="leagueRecordsResults"></div>
+      <details class="gm-secondary">
+        <summary>Look up a league record</summary>
+        <label for="recordsQuestion">Ask about the loaded results</label>
+        <select id="recordsQuestion">
+          <option value="highest">Who posted the highest team score?</option>
+          <option value="closest">What was the closest decided matchup?</option>
+          <option value="blowout">What was the biggest margin?</option>
+          <option value="meetings">Which teams met most often?</option>
+          <option value="luck">Who benefited most from matchup scheduling?</option>
+        </select>
+        <p id="recordsAnswer" class="comparison-note" aria-live="polite">Load completed results first. Answers use those results only.</p>
+      </details>
+      <details id="careerHistoryPanel" class="gm-secondary">
+        <summary>Career history &amp; cross-season rivalries</summary>
+        <p class="comparison-note">Sleeper: automatically follows up to 10 linked seasons when opened. Managers are matched by primary owner ID, never by team name or roster number. Only loaded regular-season games count; not verified championships or final finishes.</p>
+        <p id="careerHistoryStatus" class="comparison-note" role="status">Open to load linked Sleeper seasons.</p>
+        <label for="careerHistoryQuestion">Ask the historical record book</label>
+        <select id="careerHistoryQuestion">
+          <option value="wins">Who has the most career wins?</option>
+          <option value="highest">Who posted the highest historical weekly score?</option>
+          <option value="closest">What was the closest historical decided game?</option>
+          <option value="meetings">Which managers have met most often?</option>
+        </select>
+        <p id="careerHistoryAnswer" class="comparison-note" aria-live="polite"></p>
+        <div id="careerHistoryResults"></div>
+      </details>
+    </div>
+    <div data-note-for="tab-wrapped" id="wrappedNotes"></div>
+    <div data-note-for="tab-planner" id="plannerNotes"></div>
+    <div data-note-for="tab-bracket" id="playoffNotes"></div>
+    <div data-note-for="tab-planner" id="scheduleNotes"></div>
+    <div data-note-for="tab-power">
+      <p class="comparison-note">Solid lines use completed-week standings reconstructed from provider scores. After the regular season ends, the chart shows the real week-by-week results only. Before that, dashed lines are mean simulated standing ranks or cumulative win equivalents (wins + half ties) against each remaining scheduled opponent. They are not the legacy power-score ranks below. Scores use completed-week means and variability, not future player news, NFL byes or lineup projections. Tiebreakers: record, points for, then roster ID. Requires a complete current-season Sleeper schedule and a supported league format; unavailable evidence is never replaced with an invented trajectory.</p>
+      <p class="comparison-note">Luck Index = actual wins − expected wins. Expected wins come from All-Play: each week, the share of the league your score would have beaten.</p>
+    </div>
+    <div data-note-for="tab-cards">
+      <p id="cardsSource" class="comparison-note"></p>
+      <p class="comparison-note"><strong>Projected points</strong> are the main number, scored with your league's rules. When a league rule cannot be scored, you see Sleeper's standard, ½ PPR or PPR total instead, marked "est". Projections and betting lines may already reflect role, weather and opponent, so nothing else on the card is added on top. The rest is there to explain them.</p>
+      <p class="comparison-note"><strong>Role above or below projection</strong> marks a player whose last three games had at least 30% more or less work than the projection assumes. It does not change the projection. We checked over 2,700 past cases since 2021: the next game's work landed closer to the projection than to the recent average in about 6 of 10 cases, and scoring showed no reliable edge either way. Use it as a reason to look for news, such as an injury or a new quarterback, or to break a close call.</p>
+      <p class="comparison-note"><strong>Stadium and weather</strong> sit beside the projection and do not change it. We compared results with projections in games since 2021. Wind of 15 mph or more cost receivers and tight ends about 1 point, and so did rain. Wide receivers in domes gained about half a point. Cold alone made no clear difference, and running backs showed no reliable change from any of these. Those checks used the weather at kickoff, so a forecast days ahead is less certain.</p>
+      <p class="comparison-note" data-cards-for="RB TEAM"><strong>TD chance</strong> is our estimate of a rushing or receiving touchdown. It turns the team's implied points into expected touchdowns, then splits them by where on the field each back has been getting the ball, with recent games counting more. It is not a sportsbook price. <span id="backfieldBacktest"></span></p>
+      <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>TD chance</strong> for receivers and tight ends is our estimate of a rushing or receiving touchdown. It splits the team's expected touchdowns mostly by target volume, partly by where on the field the targets come. It is not a sportsbook price. <span id="downfieldBacktest"></span></p>
+      <p class="comparison-note" data-cards-for="RB TEAM"><strong>Chances</strong> are carries plus targets, not snaps. Snaps and routes by down are not published for free this season. Rows with fewer than 10 plays are marked, because they say little about a role.</p>
+      <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>Targets</strong> and <strong>Air yards</strong> in the ranking are the player's share of the team's total over its last four games, counting only games they were active for. Air yards measure how far downfield the throws were aimed. <strong>Deep</strong> counts throws of 20 or more yards, and <strong>End zone</strong> counts throws into it. On the cards, each bar splits the team's work by player, and rows with fewer than 10 targets are marked because they say little about a role. Snaps and routes are not published for free this season.</p>
+      <p class="comparison-note" data-cards-for="RB TEAM"><strong>Role labels</strong> look at carries plus targets in every game a player was active for. <b>One-week spike</b> means only one starter-sized game (8 or more) in the last three, from someone who was not getting that work before. <b>Lasting role</b> means at least three of the last four. <b>Growing role</b> means the last three were well above what came before; part of that usually fades. <b>Up-and-down role</b> means enough work on average, but not every week. <span id="backfieldRoleCheck"></span></p>
+      <p class="comparison-note" data-cards-for="WR TE TEAM"><strong>Role labels</strong> look at targets in every game a player was active for. <b>One-week spike</b> means only one starter-sized game (4 or more) in the last three, from someone who was not getting that work before. <b>Lasting role</b> means at least three of the last four. <b>Growing role</b> means the last three were well above what came before; part of that usually fades. <b>Up-and-down role</b> means enough work on average, but not every week. <span id="downfieldRoleCheck"></span></p>
+      <p class="comparison-note"><strong>Pickup advice</strong> comes from Waiver Planner, so both tools give the same answer. Check waivers and kickoff times in your league app before you move.</p>
+      <p class="comparison-note" data-cards-for="RB TEAM"><strong>Line yards</strong> credit the blocking: all of a run's first 4 yards, half of yards 5–10, none after that, and extra blame for losses. Ranks are not adjusted for schedule.</p>
+      <p class="comparison-note" data-cards-for="WR TE TEAM">Matchup ranks are separate for wide receivers and tight ends, because many defenses are good against one and not the other. They are not adjusted for schedule.</p>
+      <p class="comparison-note">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Forecasts: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a>. Projections and injury status: Sleeper or your league provider.</p>
+    </div>
+    <div data-note-for="tab-weekly-matchups">
+      <p class="comparison-note">Startable minimums: QB 14, RB/WR 8, TE 6 projected points, inclusive. Show all keeps lower projections below those minimums and labels them low output. The top 12 are ranked by projection with 25% of positional defensive allowance deviation, capped at ±10%; this is illustrative, not a new projection or calibrated probability. Projections may already include matchup. Higher matchup ratings are easier: 0–100 percentile of fantasy points allowed to the entire position, using up to six prior completed NFL weeks. At least three games per defense and 24 qualifying defenses are required. Standard/half/PPR scoring only; custom bonuses are not included. Descriptive, not opponent-strength adjusted; not a receiver-versus-cornerback grade. Injuries, role changes and weather can outweigh the matchup. No seeded schedule grades are used here.</p>
+    </div>
+    <div id="scoringCoverage" hidden><p class="comparison-note"><strong>League scoring and projections.</strong> <span id="scoringCoverageDetail"></span></p></div>
+  </section>
 </footer>
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-wrapped-icons-1"></script>
-<script src="monetization-config.js?v=20261231-wrapped-icons-1"></script>
-<script src="data-fetch.js?v=20261231-wrapped-icons-1"></script>
-<script src="scoring.js?v=20261231-wrapped-icons-1"></script>
-<script src="demo-league.js?v=20261231-wrapped-icons-1"></script>
-<script src="league-records.js?v=20261231-wrapped-icons-1"></script>
-<script src="weekly-recap.js?v=20261231-wrapped-icons-1"></script>
-<script src="season-wrapped.js?v=20261231-wrapped-icons-1"></script>
-<script src="league-history.js?v=20261231-wrapped-icons-1"></script>
-<script src="workspace-backup.js?v=20261231-wrapped-icons-1"></script>
-<script src="playoff-simulator.js?v=20261231-wrapped-icons-1"></script>
-<script src="weekly-matchups.js?v=20261231-wrapped-icons-1"></script>
-<script src="backfield-cards.js?v=20261231-wrapped-icons-1"></script>
-<script src="downfield-cards.js?v=20261231-wrapped-icons-1"></script>
-<script src="player-ranks.js?v=20261231-wrapped-icons-1"></script>
-<script src="analytics-chart.js?v=20261231-wrapped-icons-1"></script>
-<script src="share-cards.js?v=20261231-wrapped-icons-1"></script>
-<script src="feedback.js?v=20261231-wrapped-icons-1"></script>
-<script src="playoff-results.js?v=20261231-wrapped-icons-1"></script>
-<script src="playoff-push.js?v=20261231-wrapped-icons-1"></script>
-<script src="pickup-planner.js?v=20261231-wrapped-icons-1"></script>
-<script src="waiver-day.js?v=20261231-wrapped-icons-1"></script>
-<script src="league-schedule.js?v=20261231-wrapped-icons-1"></script>
-<script src="usage-metrics.js?v=20261231-wrapped-icons-1"></script>
-<script src="app.js?v=20261231-wrapped-icons-1"></script>
-<script src="release-updates.js?v=20261231-wrapped-icons-1"></script>
-<script src="gameday.js?v=20261231-wrapped-icons-1"></script>
+<script src="pwa.js?v=20261231-footer-notes-1"></script>
+<script src="monetization-config.js?v=20261231-footer-notes-1"></script>
+<script src="data-fetch.js?v=20261231-footer-notes-1"></script>
+<script src="scoring.js?v=20261231-footer-notes-1"></script>
+<script src="demo-league.js?v=20261231-footer-notes-1"></script>
+<script src="league-records.js?v=20261231-footer-notes-1"></script>
+<script src="weekly-recap.js?v=20261231-footer-notes-1"></script>
+<script src="season-wrapped.js?v=20261231-footer-notes-1"></script>
+<script src="league-history.js?v=20261231-footer-notes-1"></script>
+<script src="workspace-backup.js?v=20261231-footer-notes-1"></script>
+<script src="playoff-simulator.js?v=20261231-footer-notes-1"></script>
+<script src="weekly-matchups.js?v=20261231-footer-notes-1"></script>
+<script src="backfield-cards.js?v=20261231-footer-notes-1"></script>
+<script src="downfield-cards.js?v=20261231-footer-notes-1"></script>
+<script src="player-ranks.js?v=20261231-footer-notes-1"></script>
+<script src="analytics-chart.js?v=20261231-footer-notes-1"></script>
+<script src="share-cards.js?v=20261231-footer-notes-1"></script>
+<script src="feedback.js?v=20261231-footer-notes-1"></script>
+<script src="playoff-results.js?v=20261231-footer-notes-1"></script>
+<script src="playoff-push.js?v=20261231-footer-notes-1"></script>
+<script src="pickup-planner.js?v=20261231-footer-notes-1"></script>
+<script src="waiver-day.js?v=20261231-footer-notes-1"></script>
+<script src="league-schedule.js?v=20261231-footer-notes-1"></script>
+<script src="usage-metrics.js?v=20261231-footer-notes-1"></script>
+<script src="app.js?v=20261231-footer-notes-1"></script>
+<script src="release-updates.js?v=20261231-footer-notes-1"></script>
+<script src="gameday.js?v=20261231-footer-notes-1"></script>
 </body>
 </html>

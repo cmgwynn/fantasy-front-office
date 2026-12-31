@@ -78,7 +78,7 @@ test("wrapped shows faces: player photos with NFL logos, team pictures, and init
     leagueRecordsCache: new Map([["k", { games: base.games, errors: [] }]]), sleeperWeekRows: new Map([["k", base.lineups]]),
     getLeagueRecordsKey: () => "k", assignLineupPlayersToSlots: assign, ordinalSuffix: n => `${n}th`,
     draftEscapeHtml: value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
-    avatarUrl: player => `photo:${player.id}`, teamLogoUrl: team => `logo:${team}`
+    setPageNote() {}, avatarUrl: player => `photo:${player.id}`, teamLogoUrl: team => `logo:${team}`
   };
   vm.createContext(ui);
   const helpers = app.slice(app.indexOf("function splitTeamLabel"), app.indexOf("function renderTeamAvatarHTML")) + app.slice(app.indexOf("function renderTeamAvatarHTML")).split("\n}\n")[0] + "\n}\n";
