@@ -79,9 +79,12 @@
     };
 
     const moves = [];
+    // What each free agent would add as the only move. Downfield and Backfield Cards show these.
+    let singles = null;
     let roster = team.roster, before = start, candidates = free;
     while (moves.length < maxMoves) {
       const ranked = options(roster, before, candidates);
+      singles ||= ranked.map(({ add, drop, gain }) => ({ add, drop, gain }));
       const best = ranked[0];
       if (!best) break;
       const starters = new Set(best.after.filled.filter(Boolean).map(player => player.id));
@@ -113,7 +116,7 @@
     }
     const finalIds = new Set(before.filled.filter(Boolean).map(player => player.id));
     return {
-      issue: "", current, best: start.total, after: before.total, moves, opponent: opponentPlan,
+      issue: "", current, best: start.total, after: before.total, moves, singles: singles || [], opponent: opponentPlan,
       lineup: before.filled.map((player, index) => ({ slot: slots[index], player })),
       questionable: before.filled.filter(player => player && !player.locked && ["Questionable", "Doubtful"].includes(player.injury)),
       unknown: team.roster.filter(player => player.unknown),

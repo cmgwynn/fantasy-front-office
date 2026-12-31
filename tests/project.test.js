@@ -220,14 +220,17 @@ test("connected layout and page hierarchy avoid redundant introductory cards", (
   const html = read("index.html");
   const app = read("app.js");
   const panels = [...html.matchAll(/<div id="(tab-[^"]+)" class="tab-page(?: active)?">([\s\S]*?)(?=<div id="tab-|<\/main>)/g)];
-  assert.equal(panels.length, 21);
+  assert.equal(panels.length, 22);
   for (const [, id, content] of panels) assert.match(content, /<h2\b/, `${id} must have a proper page heading.`);
   assert.match(html, /<section id="connectionSettings"[^>]*aria-labelledby="connectionSettingsLabel">/);
   assert.doesNotMatch(html.slice(0, html.indexOf('<main id="mainContent"')), /id="(?:connectionSettings|providerSelect|usernameInput|syncBtn)"/, "Sync controls belong in the main area, not the header.");
   assert.match(html, /id="connectionForm"/);
   assert.match(app, /"tab-connect": null/, "Connection setup does not show team/week controls.");
   assert.doesNotMatch(app, /"Your next moves"/, "Inbox must not reintroduce a duplicate introductory banner.");
-  assert.match(html, /id="gmInboxDataDetails"/, "Source caveats must remain accessible without the removed banner.");
+  assert.doesNotMatch(html + app, /Scoring and projection sources/, "Sources stay out of the way of the tools.");
+  assert.ok(html.indexOf('id="scoringCoverage"') > html.indexOf('id="tab-draft"'), "Source caveats remain accessible below every tool.");
+  assert.ok(html.indexOf('id="scoringWarning"') < html.indexOf('id="tab-connect"'), "Incomplete scoring is still flagged above the tools.");
+  assert.match(html, /<p class="data-credit">Data: <a href="https:\/\/github\.com\/nflverse/, "nflverse data requires a visible credit.");
   assert.match(read("styles.css"), /\.connection-fields \.account-field \{ grid-column:1; grid-row:2; \}/);
 });
 
@@ -275,7 +278,7 @@ test("navigation provides an accessible content landmark and consistent destinat
 
 test("decision tools use existing destinations and disclose unverified provider data", () => {
   const html = read("index.html");
-  assert.equal([...html.matchAll(/class="tab-page(?: active)?"/g)].length, 21);
+  assert.equal([...html.matchAll(/class="tab-page(?: active)?"/g)].length, 22);
   assert.match(html, /id="decisionDataStatus"[^>]*role="status"/);
   assert.match(html, /id="gmChecklist"[^>]*aria-label="Game-day checklist"/);
   assert.match(html, /id="optimizerChecklist"[^>]*aria-label="Game-day checklist"/);
