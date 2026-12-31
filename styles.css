@@ -1532,7 +1532,7 @@ button.gd-alert:disabled { cursor:default; opacity:1; }
 /* GM Inbox: all-leagues view */
 .gm-all[hidden] { display:none; }
 .gm-all { display:flex; flex-direction:column; gap:14px; }
-.tab-page.is-all-leagues > :is(#gmInboxSummary, #gmScoreboard, .gm-queue, #gmChecklist, #gmSchedule, .gm-secondary:not(#gmPortfolioDetails)) { display:none !important; }
+.tab-page.is-all-leagues > :is(#gmInboxSummary, #gmScoreboard, .gm-queue, #gmChecklist, #gmSchedule, .gm-secondary:not(#gmPortfolioDetails, #inboxRecap, #inboxRecap *)) { display:none !important; }
 .gm-all-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap:12px; }
 .gm-all-card { display:flex; flex-direction:column; gap:10px; padding:14px; border:1px solid var(--border); border-top:3px solid var(--border); border-radius:12px; background:var(--bg-card); min-width:0; }
 .gm-all-card.is-winning { border-top-color:var(--good); } .gm-all-card.is-losing { border-top-color:var(--bad); } .gm-all-card.is-close { border-top-color:var(--warn); }
@@ -2116,3 +2116,16 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
   .has-league .mobile-nav-select { position:absolute; top:0; right:4px; width:calc((100% - 8px) / 5); height:56px; opacity:0; cursor:pointer; }
   .has-league .sidebar:has(.mobile-nav-select:focus-visible) .phone-tab-all { outline:2px solid var(--accent); outline-offset:-3px; }
 }
+
+#inboxRecap { scroll-margin-top:64px; }
+.recap-controls { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 12px; }
+.recap-controls label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--text-muted); }
+.recap-story { max-width:68ch; }
+.recap-story h4 { margin:8px 0; font-size:20px; line-height:1.3; }
+.recap-story h5 { margin:16px 0 6px; font-size:13px; color:var(--text-muted); }
+.recap-story p, .recap-story li { margin:0 0 8px; font-size:14px; line-height:1.55; }
+.recap-story ul { margin:0; padding-left:18px; }
+.recap-yours { padding:10px 12px; border-radius:8px; background:var(--accent-bg); }
+.recap-share { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.newsletter-brief[hidden] { display:none; }
+#inboxRecap > .draft-heading { display:none; }
