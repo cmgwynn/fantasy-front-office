@@ -136,10 +136,12 @@ with their league/week context; they are not rescored as standard PPR.
 
 Supporting a rule does not create missing input data. Unknown rules and
 missing applicable counters are reported, not silently treated as zero.
-Sleeper projections are undocumented; there is no verified contract that every
-omitted stat means zero. A missing bonus event cannot be inferred from aggregate
-yardage or a per-game average. Sparse inputs can therefore withhold even an
-otherwise supported league's recommendations. Older snapshots that retained
+Sleeper projections are undocumented, so each row must prove that its omitted
+stats mean zero: the supplied counters have to rebuild that row's own standard
+totals. Proven rows are scored under the league's rules. Bonuses Sleeper does not
+project count as zero there and are named in the scoring notice. Rows that do not
+rebuild stay withheld. A player Sleeper gives no projection counts as zero, is
+named in the same notice, and no longer pauses advice for the rest of the roster. Older snapshots that retained
 only a reception preset can still use the exactly matching supplied point bucket.
 
 The expandable scoring/source notice exposes the rules and incomplete coverage.
