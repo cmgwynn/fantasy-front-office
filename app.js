@@ -845,9 +845,25 @@ function getDecisionDataStatus(now = Date.now()) {
   else if (age >= 15 * 60000) warnings.push("Roster over 15 minutes old; reload the page before acting");
   if (!state.dataFreshness.projections || state.dataErrors.projections) warnings.push("Projections unverified / may use model fallbacks");
   if (!state.dataFreshness.players || state.dataErrors.players || now - state.dataFreshness.players > 6 * 3600000) warnings.push("Player statuses need a fresh check");
-  const nflWeek = Number(sleeperNflStateCache.data?.week);
+  const nflWeek = getLiveNflWeek();
   if (nflWeek && Number(state.week) !== nflWeek) warnings.push(`Viewing Week ${state.week}, not current Week ${nflWeek}`);
   return { text: `Week ${state.week} · ${checked ? `Roster checked ${new Date(checked).toLocaleString()} · ` : ""}${warnings.join(" · ") || "Roster synced; projections are estimates. Verify moves in your provider."}`, warning: warnings.length > 0 };
+}
+
+// The current NFL week for the open league's season, or 0 when it is unknown or the season is over.
+function getLiveNflWeek() {
+  const live = state.currentNflSelection || sleeperNflStateCache.data;
+  if (!live || (state.activeLeague?.season && live.season && String(live.season) !== String(state.activeLeague.season))) return 0;
+  return Number(live.week) || 0;
+}
+
+const isViewingOtherWeek = () => Boolean(getLiveNflWeek()) && Number(state.week) !== getLiveNflWeek() && !state.workspaceSnapshot;
+
+function goToCurrentWeek() {
+  const select = document.getElementById("weekSelect"), week = getLiveNflWeek();
+  if (!select || !week) return;
+  select.value = String(week);
+  select.dispatchEvent(new Event("change"));
 }
 
 function renderDecisionDataStatus() {
@@ -857,6 +873,14 @@ function renderDecisionDataStatus() {
   const result = getDecisionDataStatus();
   status.hidden = !result.text || document.getElementById("tab-connect")?.classList.contains("active");
   status.textContent = result.text;
+  if (!status.hidden && isViewingOtherWeek()) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn-builder-action week-return";
+    button.textContent = `Go to Week ${getLiveNflWeek()}`;
+    button.addEventListener("click", goToCurrentWeek);
+    status.append(" ", button);
+  }
   status.classList.toggle("has-errors", result.warning);
   const scoring = document.getElementById("scoringCoverage");
   const warning = document.getElementById("scoringWarning");
@@ -1131,7 +1155,7 @@ function renderContextBar() {
   bar.classList.toggle("has-pills", pills.length > 0);
   bar.classList.toggle("is-inbox-all", inboxAll);
   bar.dataset.team = !inboxAll && controls.includes("team") ? "on" : "off";
-  bar.dataset.week = !inboxAll && controls.includes("week") ? "on" : "off";
+  bar.dataset.week = !inboxAll && (controls.includes("week") || isViewingOtherWeek()) ? "on" : "off";
   // Phones scroll the whole bar sideways, so bring the open league into view beside the week.
   const current = redrawn && host.querySelector(".active");
   if (current) {
@@ -1627,8 +1651,8 @@ async function retryDataSync() {
   setStatus("Retrying data sources...");
   try {
     await initApp(true, true);
-    state.week = view.week;
-    document.getElementById("weekSelect").value = String(view.week);
+    if (state.weekSelectionExplicit) state.week = view.week;
+    document.getElementById("weekSelect").value = String(state.week);
     if (username) {
       if (usernameInput) usernameInput.value = username;
       await syncUserAccount();
@@ -3674,8 +3698,9 @@ async function ensurePowerTrajectory() {
     if (!league || league.provider !== "sleeper" || league.isDemo || state.workspaceSnapshot) {
       throw new Error("Connect a live current-season Sleeper league for schedule-based trajectories. Imported snapshots, ESPN and demo forecasts are not supported.");
     }
-    const input = await FFOPlayoffs.loadSleeper({ ...league }, fetchJson);
-    const report = FFOPlayoffs.simulate(input);
+    const input = await FFOPlayoffs.loadSleeper({ ...league }, fetchJson, { allowFinished: true });
+    // A finished regular season has nothing left to forecast, so one pass just replays the real results.
+    const report = input.final ? { ...FFOPlayoffs.simulate(input, 1), final: true } : FFOPlayoffs.simulate(input);
     powerTrajectoryForecasts.set(key, { report });
   } catch (error) {
     powerTrajectoryForecasts.set(key, { error: `Trajectory unavailable: ${error.message}` });
@@ -3685,6 +3710,14 @@ async function ensurePowerTrajectory() {
   }
 }
 
+function renderFinalTrajectoryTable(report) {
+  return `<div class="table-wrap"><table class="comparison-table" id="powerTrajectoryTbl"><caption>How each team's regular season went, week by week</caption>${renderSortableHeader("powerTrajectoryTbl", [["Team", "asc"], ["Final rank", "asc"], ["Final wins", "desc"], ["Best rank", "asc"], ["Lowest rank", "asc"]])}<tbody>${[...report.teams].sort((a, b) => a.trajectory.at(-1).rank - b.trajectory.at(-1).rank).map(team => {
+    const final = team.trajectory.at(-1), ranks = team.trajectory.map(point => point.rank);
+    const best = Math.min(...ranks), lowest = Math.max(...ranks);
+    return `<tr><th scope="row">${draftEscapeHtml(team.name)}</th><td data-sort-value="${final.rank}">#${final.rank}</td><td data-sort-value="${final.wins}">${final.wins}</td><td data-sort-value="${best}">#${best}</td><td data-sort-value="${lowest}">#${lowest}</td></tr>`;
+  }).join("")}</tbody></table></div>`;
+}
+
 function renderPowerTrajectory() {
   const status = document.getElementById("powerTrajectoryStatus");
   const results = document.getElementById("powerTrajectoryResults");
@@ -3692,8 +3725,9 @@ function renderPowerTrajectory() {
   const key = getPowerTrajectoryKey();
   const entry = powerTrajectoryForecasts.get(key);
   status.textContent = powerTrajectoryLoads.has(key) ? "Verifying remaining opponents and completed scores…" : entry?.error ||
-    (entry?.report ? `Actual through Week ${entry.report.completedWeeks} · Forecast through Week ${entry.report.regularWeeks} · Solid = completed, dashed = forecast · ${entry.report.iterations.toLocaleString()} trials` : "Open this view to load a schedule-verified trajectory.");
-  results.innerHTML = entry?.report ? `<div class="table-wrap"><table class="comparison-table" id="powerTrajectoryTbl"><caption>All teams · remaining-season forecasts, not official standings</caption>${renderSortableHeader("powerTrajectoryTbl", [["Team", "asc"], ["Current standing", "asc"], ["Expected final standing rank", "asc"], ["Current win equivalents", "desc"], ["Expected final wins", "desc"]])}<tbody>${[...entry.report.teams].sort((a, b) => a.trajectory.at(-1).rank - b.trajectory.at(-1).rank).map(team => {
+    (entry?.report?.final ? `Final regular season · Weeks 1–${entry.report.regularWeeks} · Ranked by record, then points for` :
+      entry?.report ? `Actual through Week ${entry.report.completedWeeks} · Forecast through Week ${entry.report.regularWeeks} · Solid = completed, dashed = forecast · ${entry.report.iterations.toLocaleString()} trials` : "Open this view to load a schedule-verified trajectory.");
+  results.innerHTML = entry?.report?.final ? renderFinalTrajectoryTable(entry.report) : entry?.report ? `<div class="table-wrap"><table class="comparison-table" id="powerTrajectoryTbl"><caption>All teams · remaining-season forecasts, not official standings</caption>${renderSortableHeader("powerTrajectoryTbl", [["Team", "asc"], ["Current standing", "asc"], ["Expected final standing rank", "asc"], ["Current win equivalents", "desc"], ["Expected final wins", "desc"]])}<tbody>${[...entry.report.teams].sort((a, b) => a.trajectory.at(-1).rank - b.trajectory.at(-1).rank).map(team => {
     const actual = team.trajectory[entry.report.completedWeeks - 1], final = team.trajectory.at(-1);
     return `<tr><th scope="row">${draftEscapeHtml(team.name)}</th><td data-sort-value="${actual.rank}">#${actual.rank}</td><td data-sort-value="${final.rank}">${final.rank.toFixed(1)}</td><td data-sort-value="${actual.wins}">${actual.wins.toFixed(1)}</td><td data-sort-value="${final.wins}">${final.wins.toFixed(1)}</td></tr>`;
   }).join("")}</tbody></table></div>` : "";
@@ -3704,6 +3738,9 @@ function renderPowerTrajectory() {
 function drawPowerChart() {
   const canvas = document.getElementById("powerCanvas");
   if (!canvas) return;
+  const mode = parseInt(document.getElementById("powerChartMode")?.value || "0", 10);
+  // With no trajectory the status line above says why; an empty box would add nothing.
+  canvas.style.display = mode !== 2 && powerTrajectoryForecasts.get(getPowerTrajectoryKey())?.error ? "none" : "";
   const ctx = canvas.getContext("2d");
   const dpr = window.devicePixelRatio || 1;
   const W = canvas.clientWidth || 860, H = canvas.clientHeight || 300;
@@ -3712,20 +3749,23 @@ function drawPowerChart() {
   ctx.clearRect(0, 0, W, H);
 
   if (!state.managers.length) return;
-  const mode = parseInt(document.getElementById("powerChartMode")?.value || "0", 10);
 
   if (mode === 0 || mode === 1) {
     const report = powerTrajectoryForecasts.get(getPowerTrajectoryKey())?.report;
     ctx.fillStyle = "#F2F4F8"; ctx.font = "700 12px -apple-system, sans-serif";
     ctx.fillText(mode === 0 ? "STANDING RANK · SEASON TRAJECTORY" : "WIN EQUIVALENTS · SEASON TRAJECTORY", 16, 24);
-    if (!report) { ctx.font = "12px -apple-system, sans-serif"; ctx.fillText("Verified trajectory not available. See status above.", 16, 52); return; }
+    if (!report) { ctx.font = "12px -apple-system, sans-serif"; ctx.fillText("Loading completed scores…", 16, 52); return; }
     const narrow = W < 600;
-    const plot = { l: 38, t: narrow ? 105 : 44, w: W - (narrow ? 60 : 230), h: H - (narrow ? 139 : 82) };
+    // Final ranks are unique, so every team fits with its name where its line ends.
+    const labelEnds = Boolean(report.final) && mode === 0;
+    const plot = labelEnds ? { l: 38, t: 48, w: W - (narrow ? 156 : 260), h: H - 86 }
+      : { l: 38, t: narrow ? 105 : 44, w: W - (narrow ? 60 : 230), h: H - (narrow ? 139 : 82) };
     const colors = ["#30D158", "#0A84FF", "#64D2FF", "#FFD60A", "#FF9F0A", "#FF453A"];
     const selectedId = String(state.managers[Number(document.getElementById("teamSelect")?.value || 0)]?.rosterId);
     const teams = [...report.teams].sort((a, b) => a.trajectory.at(-1).rank - b.trajectory.at(-1).rank);
-    const shown = teams.slice(0, 6);
+    const shown = labelEnds ? [...teams] : teams.slice(0, 6);
     const selected = teams.find(team => team.id === selectedId);
+    if (labelEnds && selected) shown.push(...shown.splice(shown.indexOf(selected), 1)); // drawn last, on top
     if (selected && !shown.includes(selected)) shown[shown.length - 1] = selected;
     const x = week => plot.l + (week - 1) / (report.regularWeeks - 1) * plot.w;
     const y = value => mode === 0 ? plot.t + (value - 1) / (teams.length - 1) * plot.h : plot.t + (1 - value / report.regularWeeks) * plot.h;
@@ -3734,16 +3774,21 @@ function drawPowerChart() {
       if (!narrow || week === 1 || week === report.regularWeeks || week === report.completedWeeks) ctx.fillText(`W${week}`, x(week) - 8, plot.t + plot.h + 20);
     }
     for (const value of mode === 0 ? [1, teams.length] : [0, report.regularWeeks]) ctx.fillText(`${mode === 0 ? "#" : ""}${value}`, 8, y(value) + 4);
-    ctx.strokeStyle = "#B5C0BA"; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x(report.completedWeeks), plot.t); ctx.lineTo(x(report.completedWeeks), plot.t + plot.h); ctx.stroke();
+    if (!report.final) { ctx.strokeStyle = "#B5C0BA"; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x(report.completedWeeks), plot.t); ctx.lineTo(x(report.completedWeeks), plot.t + plot.h); ctx.stroke(); }
     shown.forEach((team, index) => {
-      const color = colors[index];
-      for (const projected of [false, true]) {
+      const color = !labelEnds ? colors[index] : team.id === selectedId ? "#30D158" : "#7C8A83";
+      for (const projected of report.final ? [false] : [false, true]) {
         const points = team.trajectory.filter(point => projected ? point.week >= report.completedWeeks : !point.projected);
         ctx.strokeStyle = color; ctx.lineWidth = team.id === selectedId ? 3 : 2; ctx.setLineDash(projected ? [5, 4] : []);
         ctx.beginPath(); points.forEach((point, index) => { const px = x(point.week), py = y(mode === 0 ? point.rank : point.wins); if (index) ctx.lineTo(px, py); else ctx.moveTo(px, py); }); ctx.stroke();
       }
       ctx.setLineDash([]); ctx.fillStyle = color; ctx.font = "700 10px -apple-system, sans-serif";
-      ctx.fillText(team.name.slice(0, narrow ? 19 : 24), narrow ? 16 + index % 2 * W / 2 : plot.l + plot.w + 12, narrow ? 44 + Math.floor(index / 2) * 18 : plot.t + index * 28);
+      if (labelEnds) {
+        if (team.id !== selectedId) ctx.fillStyle = "#B5C0BA";
+        const rank = team.trajectory.at(-1).rank;
+        const limit = narrow ? 14 : 28;
+        ctx.fillText(`#${rank} ${team.name.length > limit ? `${team.name.slice(0, limit - 1).trimEnd()}…` : team.name}`, plot.l + plot.w + 10, y(rank) + 4);
+      } else ctx.fillText(team.name.slice(0, narrow ? 19 : 24), narrow ? 16 + index % 2 * W / 2 : plot.l + plot.w + 12, narrow ? 44 + Math.floor(index / 2) * 18 : plot.t + index * 28);
     });
     ctx.setLineDash([]);
   } else {
@@ -10846,8 +10891,9 @@ function bindControlEvents() {
     if (document.getElementById("tab-planner")?.classList.contains("active")) renderRosterPlanner();
   });
   weekSelect?.addEventListener("change", async e => {
-    state.weekSelectionExplicit = true;
     state.week = parseInt(e.target.value, 10);
+    state.weekSelectionExplicit = state.week !== getLiveNflWeek();
+    rememberChosenWeek(state.weekSelectionExplicit ? state.week : null);
     renderInboxScoreboard();
     syncLiveEspnSchedule();
     renderSosTab();
@@ -10984,7 +11030,8 @@ function bindControlEvents() {
       : location.href.split("?")[0].replace(/\/$/, "");
     const identifier = provider === "espn" ? "league" : "user";
     const sourceQuery = provider ? `provider=${provider}&${u ? `${identifier}=${encodeURIComponent(u)}&` : ""}` : "";
-    const url = `${base}?${sourceQuery}week=${state.week}`;
+    // A link pins a week only when it is not the current one, so it still opens on the right week later.
+    const url = `${base}?${sourceQuery}${state.week === getLiveNflWeek() ? "" : `week=${state.week}`}`.replace(/[?&]$/, "");
 
     try {
       if (navigator.clipboard && window.isSecureContext) {
@@ -11103,6 +11150,23 @@ function reportReloadWorkspaceError(message) {
   banner.hidden = false;
 }
 
+// A picked week survives a reload, but not closing the site or coming back the next day.
+const CHOSEN_WEEK_KEY = "fantasy-front-office:chosen-week:v1";
+
+function rememberChosenWeek(week) {
+  try {
+    if (week === null) sessionStorage.removeItem(CHOSEN_WEEK_KEY);
+    else sessionStorage.setItem(CHOSEN_WEEK_KEY, JSON.stringify({ week, at: Date.now() }));
+  } catch { /* the week just will not survive a reload */ }
+}
+
+function readChosenWeek() {
+  try {
+    const chosen = JSON.parse(sessionStorage.getItem(CHOSEN_WEEK_KEY));
+    return chosen && Date.now() - chosen.at < 12 * 3600000 ? parseNflWeek(chosen.week) : null;
+  } catch { return null; }
+}
+
 function rememberWorkspaceSelection() {
   if (connectionSyncBusy || resumingReloadWorkspace || new URLSearchParams(location.search).get("resume") === "0" || !state.activeLeague || state.activeLeague.isDemo) return;
   const manager = state.managers[Number(document.getElementById("teamSelect").value)];
@@ -11155,6 +11219,7 @@ async function resumeReloadWorkspace(backup) {
     }
     const linkedWeek = parseNflWeek(new URLSearchParams(location.search).get("week"));
     if (linkedWeek !== null) backup.snapshot.week = linkedWeek;
+    else if (readChosenWeek() !== null) backup.snapshot.week = readChosenWeek();
     else if (selection && parseNflWeek(selection.week)) backup.snapshot.week = selection.week;
     const index = selection ? backup.snapshot.managers.findIndex(manager => String(manager.rosterId) === selection.rosterId) : -1;
     if (index >= 0) backup.ui.teamIndex = index;
@@ -11163,6 +11228,9 @@ async function resumeReloadWorkspace(backup) {
     document.documentElement.classList.remove("league-booting");
     if (backup.snapshot.provider !== "yahoo" && !backup.snapshot.activeLeague.isDemo) await withLoadStrip("Showing your saved league. Updating it now...", async () => {
       try {
+        // A saved week is only where the last visit ended, so move on to the current NFL week.
+        // Keep it for a linked week, or one picked since this tab opened.
+        state.weekSelectionExplicit = linkedWeek !== null || readChosenWeek() !== null;
         await initApp(true, false, true);
         const account = document.getElementById("usernameInput").value.trim();
         if (account) {
@@ -11184,6 +11252,7 @@ async function resumeReloadWorkspace(backup) {
         activateTab(navChoice || backup.ui.tab);
       } catch (error) {
         applyWorkspaceSnapshot(structuredClone(backup));
+        state.weekSelectionExplicit = linkedWeek !== null || readChosenWeek() !== null;
         const banner = document.getElementById("workspaceSnapshotBanner");
         banner.textContent += ` Current provider refresh failed: ${error.message}`;
       }
