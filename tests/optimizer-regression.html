@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20261231-power-chart-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20261231-league-history-1&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       const results = [];
@@ -2539,6 +2539,15 @@
         const heatmapManagers = state.managers;
         state.managers = [...heatmapManagers, { rosterId: 3, teamName: "<img src=x onerror=alert(1)>", players: [] }];
         renderLeagueRecords();
+        FFOHistory.render();
+        check("League History shows this season's record book and grid without linked seasons, and escapes team names",
+          document.querySelectorAll("#leagueHistory .lh-record").length >= 4 &&
+          document.querySelectorAll("#leagueHistory .lh-grid tbody tr").length === 2 &&
+          document.getElementById("leagueHistoryScope").hidden && !document.querySelector("#leagueHistory img[onerror]"));
+        document.querySelectorAll("#leagueHistory [data-history-a]")[1].click();
+        check("Head-to-head squares open that rivalry",
+          document.querySelectorAll('#leagueHistory [data-history-a][aria-pressed="true"]').length === 1 &&
+          document.querySelectorAll("#lhRivalry .lh-meetings li").length === 7);
         check("Rivalry heat map separates no meetings from losses and escapes team names",
           document.querySelector(".rivalry-unplayed")?.textContent === "No games" &&
           !document.querySelector(".rivalry-heatmap img") &&

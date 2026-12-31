@@ -98,7 +98,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   }
   if (tabId === "tab-records") {
     loadLeagueRecords();
-    if (document.getElementById("careerHistoryPanel")?.open) loadCareerHistory();
+    window.FFOHistory?.load();
   }
   if (tabId === "tab-draft") {
     ensureWeeklyMatchups().then(() => { if (targetPage.classList.contains("active")) renderDraftRoom(); });
@@ -9372,6 +9372,8 @@ function getLeagueRecordsKey(league = state.activeLeague) {
 const leagueRecordsLoads = new Map();
 const careerHistoryCache = new Map();
 const careerHistoryLoads = new Map();
+// Sleeper usernames and pictures by account, including managers who have left.
+const managerProfiles = new Map();
 
 function renderCareerHistory() {
   const status = document.getElementById("careerHistoryStatus");
@@ -9477,6 +9479,11 @@ async function fetchCareerHistory(activeLeague) {
           (Number.isInteger(metadata.total_rosters) && rosters.length !== metadata.total_rosters) ||
           rosters.some(roster => !Number.isInteger(roster.roster_id)) ||
           new Set(rosters.map(roster => roster.roster_id)).size !== rosters.length) throw new Error("Historical roster coverage is invalid.");
+      users.forEach(user => {
+        if (user.display_name && !managerProfiles.has(String(user.user_id))) managerProfiles.set(String(user.user_id), {
+          name: String(user.display_name), avatar: /^[\w-]+$/.test(String(user.avatar || "")) ? `https://sleepercdn.com/avatars/thumbs/${user.avatar}` : ""
+        });
+      });
       const names = new Map(users.map(user => [String(user.user_id), user.metadata?.team_name || user.display_name]));
       const teams = rosters.map(roster => ({
         rosterId: String(roster.roster_id),
@@ -10564,7 +10571,7 @@ function renderAllViews(teamIdx) {
   renderTeamGrades();
   renderRosterPlanner();
   renderLeagueRecords();
-  if (document.getElementById("tab-records")?.classList.contains("active")) loadLeagueRecords();
+  if (document.getElementById("tab-records")?.classList.contains("active")) { loadLeagueRecords(); window.FFOHistory?.load(); }
   if (document.getElementById("tab-wrapped")?.classList.contains("active")) FFOWrapped.load();
   if (document.getElementById("careerHistoryPanel")?.open) loadCareerHistory();
   saveReloadWorkspace();
@@ -11495,7 +11502,7 @@ const TOOL_DEEP_LINKS = Object.freeze({
   inbox: "tab-inbox", gameday: "tab-intel", connect: "tab-connect", roster: "tab-roster", lineup: "tab-opt", schedule: "tab-planner",
   waivers: "tab-waiver", trade: "tab-trade", standings: "tab-standings", matchup: "tab-matchup", playoffs: "tab-bracket",
   players: "tab-analytics", compare: "tab-compare", cards: "tab-cards", backfields: "tab-cards", downfield: "tab-cards", sos: "tab-sos", draft: "tab-draft", grades: "tab-grades",
-  power: "tab-power", records: "tab-records", wrapped: "tab-wrapped"
+  power: "tab-power", records: "tab-records", history: "tab-records", wrapped: "tab-wrapped"
 });
 
 function applyToolDeepLink() {
