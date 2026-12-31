@@ -127,3 +127,53 @@ test("start/sit uses bounded sensitivity only with both matchup inputs and marks
   assert.match(partial.basis, /coverage incomplete/);
   assert.equal(compare(a, { ...a, adjustment: -0.09 }).close, true);
 });
+
+const { seasonRank, playerLog, edges } = sandbox.window.FFOWeeklyMatchups;
+
+test("season matchup rank counts 1 as the most points allowed, per game, and needs real coverage", () => {
+  const stats = Object.fromEntries(teams.map((team, index) => [team, { gp: index === 0 ? 5 : 10, fan_pts_allow_qb: index === 0 ? 150 : 100 + index }]));
+  assert.equal(seasonRank(stats, teams, "T0", "QB").rank, 1); // 30 a game from fewer games
+  assert.equal(seasonRank(stats, teams, "T31", "QB").rank, 2);
+  assert.equal(seasonRank(stats, teams, "T1", "QB").rank, 32);
+  assert.equal(seasonRank(stats, teams, "T1", "WR"), null);
+  assert.equal(seasonRank(Object.fromEntries(Object.entries(stats).slice(0, 20)), teams, "T0", "QB"), null);
+});
+
+const week = (number, points, finish, extra = {}) => ({ week: number, opponent: "WSH", is_away_team: false,
+  stats: { gp: 1, off_snp: 60, tm_off_snp: 60, pts_ppr: points, pos_rank_ppr: finish, ...extra } });
+const weekly = rows => Object.fromEntries(rows.map(row => [row.week, row]));
+
+test("player log grades finishes, skips unplayed and future weeks, and leaves out relief appearances", () => {
+  const stats = weekly([week(1, 25, 3), week(2, 12, 24), week(3, 4, 25), week(4, 1, 34, { off_snp: 5 }), week(5, 0, 999, { gp: 0 }), week(6, 40, 1)]);
+  const projections = { 1: { stats: { pts_ppr: 20 } }, 2: { stats: { pts_ppr: 15 } }, 3: null };
+  const result = playerLog({ stats, projections, position: "QB", beforeWeek: 6, score: line => line.pts_ppr });
+  assert.deepEqual(Array.from(result.log, game => [game.week, game.grade, game.partial]), [[1, "good", false], [2, "ok", false], [3, "bad", false], [4, "bad", true]]);
+  assert.deepEqual([result.games, result.good, result.bad, result.low, result.high], [3, 1, 1, 4, 25]);
+  assert.deepEqual([result.compared, result.beat, result.versusProjection], [2, 1, 1]);
+  assert.equal(result.log[0].opponent, "WAS");
+});
+
+test("player log keeps scores without projections and falls back to standard points as a whole", () => {
+  const stats = weekly([week(1, 25, 3), week(2, 12, 15), week(3, undefined, 999)]);
+  const result = playerLog({ stats, projections: null, position: "RB", beforeWeek: 17, score: line => line.pts_ppr === 12 ? null : line.pts_ppr });
+  const scoreless = playerLog({ stats, projections: null, position: "RB", beforeWeek: 17, score: line => line.pts_ppr ?? null });
+  assert.equal(scoreless.usesLeagueScoring, true);
+  assert.equal(scoreless.log[2].points, 0);
+  assert.equal(result.usesLeagueScoring, false);
+  assert.deepEqual(Array.from(result.log, game => game.points), [25, 12, 0]);
+  assert.equal(result.versusProjection, null);
+});
+
+test("edges call small gaps even and stay silent without evidence", () => {
+  const log = (games, bad) => ({ games, bad });
+  assert.deepEqual({ ...edges({ position: "QB", teamPoints: 20, projection: 17.7, rank: { rank: 5 }, log: log(5, 3) }, { position: "QB", teamPoints: 24, projection: 16.9, rank: { rank: 15 }, log: log(4, 0) }) },
+    { projection: "even", teamPoints: "b", matchup: "a", steadier: "b" });
+  assert.deepEqual({ ...edges({ position: "WR", teamPoints: 28, projection: 10, rank: null, log: log(2, 0) }, { position: "WR", teamPoints: 17, projection: 14, rank: { rank: 1 }, log: null }) },
+    { projection: "b", teamPoints: "unreliable", matchup: null, steadier: null });
+});
+
+test("a matchup cannot turn a close projection into a clear pick", () => {
+  const result = compare({ projection: 17.7, adjustment: 0.1 }, { projection: 16.9, adjustment: -0.1 });
+  assert.equal(result.preferred, "a");
+  assert.equal(result.close, true);
+});

@@ -10282,24 +10282,24 @@ const cardViewFiles = view => view === "RB" ? ["backfields"] : view === "TEAM" ?
 const cardPlanCache = { data: null, entry: null, plan: null };
 let cardLeaguesRequestedAt = 0;
 
+function loadCardFile(key, onDone) {
+  const source = cardFiles[key];
+  if (!source.load && !(source.data && Date.now() - source.loadedAt < 30 * 60000)) {
+    source.load = fetchJson(new URL(source.file, document.baseURI)).then(data => {
+      source.data = source.cards().validate(data);
+      source.loadedAt = Date.now();
+      source.error = "";
+    }).catch(error => {
+      source.error = error.message;
+      source.failedAt = Date.now();
+    }).finally(() => { source.load = null; });
+  }
+  return source.load?.then(onDone);
+}
+
 async function ensurePlayerCards(view = playerCards.view) {
   if (view !== playerCards.view) Object.assign(playerCards, { view, limit: 24 });
-  const loads = cardViewFiles(view).map(key => {
-    const source = cardFiles[key];
-    if (!source.load && !(source.data && Date.now() - source.loadedAt < 30 * 60000)) {
-      source.load = fetchJson(new URL(source.file, document.baseURI)).then(data => {
-        source.data = source.cards().validate(data);
-        source.loadedAt = Date.now();
-        source.error = "";
-      }).catch(error => {
-        source.error = error.message;
-      }).finally(() => {
-        source.load = null;
-        renderPlayerCards();
-      });
-    }
-    return source.load;
-  });
+  const loads = cardViewFiles(view).map(key => loadCardFile(key, renderPlayerCards));
   renderPlayerCards();
   return Promise.all(loads);
 }
@@ -10457,6 +10457,95 @@ function renderPlayerCards() {
   });
 }
 
+// Week-by-week scores and projections for one player, for the start/sit comparison.
+const playerSeasonLogs = new Map();
+const PLAYER_LOG_RETRY_MS = 60000;
+function getPlayerSeasonLog(player) {
+  if (state.workspaceSnapshot || state.activeLeague?.isDemo || player.isDemo || state.activeLeague?.provider === "yahoo") return { reason: "Week-by-week scores need a live league." };
+  const season = String(state.activeLeague?.season || state.season), key = `${season}:${player.id}`;
+  const saved = playerSeasonLogs.get(key);
+  if (!saved || (saved.error && Date.now() - saved.at > PLAYER_LOG_RETRY_MS)) {
+    if (!document.getElementById("tab-compare")?.classList.contains("active")) return { reason: "" };
+    const entry = { at: Date.now() };
+    playerSeasonLogs.set(key, entry);
+    const feed = kind => fetchJson(`https://api.sleeper.app/${kind}/nfl/player/${encodeURIComponent(player.id)}?season_type=regular&season=${encodeURIComponent(season)}&grouping=week`);
+    // Scores are still worth showing when only the old projections fail to load.
+    Promise.all([feed("stats"), feed("projections").catch(() => null)])
+      .then(([stats, projections]) => { Object.assign(entry, { stats: stats || {}, projections }); })
+      .catch(error => { Object.assign(entry, { error: error.message, at: Date.now() }); })
+      .finally(renderStartSitAdvice);
+    return { reason: "Loading week-by-week scores…" };
+  }
+  if (saved.error) return { reason: "Week-by-week scores could not be loaded. Pick the player again in a minute to retry." };
+  if (!saved.stats) return { reason: "Loading week-by-week scores…" };
+  const rules = state.activeLeague?.scoringSettings || { rec: 1 };
+  const summary = FFOWeeklyMatchups.playerLog({ stats: saved.stats, projections: saved.projections, position: player.position, beforeWeek: state.week,
+    receptionPoints: Number(rules.rec ?? (state.activeLeague ? 0 : 1)), score: stats => scoreConfiguredStats(stats, rules, player.position).points });
+  return summary.log.length ? summary : { reason: "No games played yet this season." };
+}
+
+function ordinal(value) {
+  const tens = value % 100;
+  return `${value}${tens > 10 && tens < 14 ? "th" : ["th", "st", "nd", "rd"][value % 10] || "th"}`;
+}
+
+function getSeasonMatchupRank(player) {
+  const season = String(state.activeLeague?.season || state.season);
+  if (state.workspaceSnapshot || state.activeLeague?.isDemo || player.isDemo || season !== String(state.season)) return null;
+  const game = plannerScheduleSources.get(season)?.schedule?.[normalizeTeamCode(player.team)]?.[state.week];
+  if (!game) return null;
+  const rank = FFOWeeklyMatchups.seasonRank(state.rawStats, Object.keys(NFL_TEAM_NAMES), normalizeTeamCode(game.opp), player.position);
+  return rank && { ...rank, opponent: game.opp, isHome: game.isHome };
+}
+
+// Points the betting line expects a player's team to score this week, from the Player Cards data.
+function getTeamExpectedPoints(player) {
+  if (state.workspaceSnapshot || state.activeLeague?.isDemo || player.isDemo || state.activeLeague?.provider === "yahoo") return null;
+  const source = cardFiles.backfields;
+  if (!source.data) {
+    if (!source.load && !(Date.now() - source.failedAt < PLAYER_LOG_RETRY_MS) && document.getElementById("tab-compare")?.classList.contains("active")) loadCardFile("backfields", renderStartSitAdvice);
+    return null;
+  }
+  const { season, week, teams } = source.data;
+  if (String(season) !== String(state.activeLeague?.season || state.season) || Number(week) !== Number(state.week)) return null;
+  const value = teams[normalizeTeamCode(player.team)]?.implied;
+  return Number.isFinite(value) ? value : null;
+}
+
+function renderStartSitMatchup(player, rank, recent, teamPoints) {
+  const opponent = rank?.opponent || recent.opponent;
+  if (!opponent) return `<p class="comparison-note">${draftEscapeHtml(recent.reason || "Opponent unavailable.")}</p>`;
+  const isHome = rank ? rank.isHome : recent.isHome;
+  const tier = !rank ? "neutral" : rank.rank <= 10 ? "favorable" : rank.rank > rank.of - 10 ? "tough" : "neutral";
+  const label = { favorable: "Easy", neutral: "Average", tough: "Tough" }[tier];
+  const group = player.position === "DEF" ? "defenses" : `${player.position}s`;
+  return `<div class="startsit-matchup"><img src="${draftEscapeHtml(teamLogoUrl(opponent))}" alt="" loading="lazy" onerror="this.hidden=true"><div><span>${isHome === undefined ? "Opponent" : isHome ? "vs" : "@"} ${draftEscapeHtml(opponent)}${rank ? ` <b class="matchup-rating matchup-${tier}">${label}</b>` : ""}</span>
+    ${rank ? `<strong>${rank.rank === 1 ? "Most" : `${ordinal(rank.rank)} most`} points allowed to ${group}</strong>` : `<small>Season rank unavailable</small>`}
+    ${recent.rank ? `<small>Last ${recent.weeks.length} weeks: ${ordinal(recent.rank)}</small>` : ""}</div>${teamPoints === null ? "" : `<b class="startsit-team-points">${teamPoints.toFixed(1)}<small>${draftEscapeHtml(player.team)} expected points</small></b>`}</div>`;
+}
+
+function renderStartSitLog(player, summary, scaleMax) {
+  if (!summary.log) return summary.reason ? `<p class="comparison-note">${draftEscapeHtml(summary.reason)}</p>` : "";
+  const height = value => `${Math.max(2, Math.min(100, value / scaleMax * 100)).toFixed(1)}%`;
+  const words = { good: "good week", ok: "average week", bad: "bad week" };
+  const bars = summary.log.map(game => {
+    const text = `Week ${game.week} ${game.isAway ? "@" : "vs"} ${game.opponent}: ${game.points.toFixed(1)} points${Number.isFinite(game.projected) ? `, ${game.projected.toFixed(1)} projected` : ""}${game.finish ? `, ${player.position}${game.finish}` : ""}, ${game.partial ? "played under half the snaps, not counted" : words[game.grade]}`;
+    return `<li class="startsit-week ${game.partial ? "partial" : game.grade}" title="${draftEscapeHtml(text)}"><span class="sr-only">${draftEscapeHtml(text)}</span><span class="startsit-bar" aria-hidden="true"><i style="height:${height(game.points)}"></i>${game.projected > 0 ? `<em style="bottom:${height(game.projected)}"></em>` : ""}</span><small aria-hidden="true">${game.week}</small></li>`;
+  }).join("");
+  const counts = summary.games ? `<p class="startsit-counts"><b class="good">${summary.good} good</b><b class="bad">${summary.bad} bad</b><span>of ${summary.games} game${summary.games === 1 ? "" : "s"}</span></p>
+    <p class="startsit-range">${summary.average.toFixed(1)} average · low ${summary.low.toFixed(1)} · high ${summary.high.toFixed(1)}</p>` : `<p class="comparison-note">No full games yet this season.</p>`;
+  const versus = summary.compared ? `<p class="startsit-range">Beat the projection ${summary.beat} of ${summary.compared} times (${summary.versusProjection >= 0 ? "+" : "−"}${Math.abs(summary.versusProjection).toFixed(1)} a game)</p>` : "";
+  return `${counts}<ol class="startsit-weeks" aria-label="${draftEscapeHtml(player.name)} points by week">${bars}</ol>${versus}${summary.usesLeagueScoring ? "" : `<p class="comparison-note">Standard ${({ ppr: "PPR", half_ppr: "half PPR", std: "non-PPR" })[summary.preset]} points; your league's rules could not be applied.</p>`}`;
+}
+
+function renderStartSitEdges(players, edges) {
+  const cell = (label, edge) => {
+    const winner = edge === "a" ? players[0] : edge === "b" ? players[1] : null;
+    return `<div><small>${label}</small>${winner ? `<img src="${draftEscapeHtml(avatarUrl(winner))}" alt="" onerror="this.remove()"><strong>${draftEscapeHtml(winner.name)}</strong>` : `<strong class="even">${edge === "even" ? "About even" : edge === "unreliable" ? "Only useful for QBs and RBs" : "Not enough data"}</strong>`}</div>`;
+  };
+  return `<div class="startsit-edges" role="group" aria-label="Who each number favors">${cell("Projection", edges.projection)}${cell("Team expected to score more", edges.teamPoints)}${cell("Easier matchup", edges.matchup)}${cell("Fewer bad weeks", edges.steadier)}</div>`;
+}
+
 function renderStartSitAdvice() {
   const target = document.getElementById("startSitAdvice");
   if (!target) return;
@@ -10464,7 +10553,10 @@ function renderStartSitAdvice() {
   const b = state.players[document.getElementById("comparePlayerB")?.value];
   const escape = draftEscapeHtml;
   target.hidden = !a || !b || a.id === b.id;
-  if (target.hidden) { target.replaceChildren(); return; }
+  if (target.hidden) { target.replaceChildren(); setPageNote("compareNotes", ""); return; }
+  // Opening a comparison from a link or the inbox skips the menu click that normally loads recent matchups.
+  if (document.getElementById("tab-compare").classList.contains("active") && !weeklyMatchupData.has(getWeeklyMatchupKey()) && !weeklyMatchupLoads.has(getWeeklyMatchupKey()) &&
+      state.activeLeague && !state.workspaceSnapshot && !state.activeLeague.isDemo && state.activeLeague.provider !== "yahoo") ensureWeeklyMatchups();
   const manager = state.managers[Number(document.getElementById("teamSelect").value || 0)];
   const scenario = getComparisonRosterScenario(a, b, manager);
   const active = getPlannerRosterIds(manager || {});
@@ -10489,13 +10581,17 @@ function renderStartSitAdvice() {
       .map(([key, label]) => `${(stats[key] / games).toFixed(1)} ${label}/game`);
     return values.length ? `Season workload: ${values.join(" · ")} (${games} games).` : "Verified season workload unavailable.";
   };
-  target.innerHTML = `<h3>${escape(heading)}</h3><p class="comparison-note">${escape(advice.reason || advice.basis)}. ${actionable ? kickoffVerified ? "Both players are on your active roster; eligible slots and known kickoff locks checked." : "Provisional roster comparison: kickoff eligibility is unverified." : `Informational only: ${escape(scenario.reason || "Both players must be on your active roster to act on this start/sit comparison.")}`}${projectionWarning}</p>
+  const ranks = [a, b].map(getSeasonMatchupRank), logs = [a, b].map(getPlayerSeasonLog), teamPoints = [a, b].map(getTeamExpectedPoints);
+  const scaleMax = Math.max(10, ...logs.flatMap(summary => summary.log || []).flatMap(game => [game.points, game.projected || 0]));
+  const edges = FFOWeeklyMatchups.edges(...[a, b].map((player, index) => ({ position: player.position, teamPoints: teamPoints[index] ?? NaN, projection: player.projectionScoringIssue ? NaN : player.projectedPoints, rank: ranks[index], log: logs[index].log && logs[index] })));
+  const hasBars = logs.some(summary => summary.log);
+  target.innerHTML = `<h3>${escape(heading)}</h3>${renderStartSitEdges([a, b], edges)}<p class="comparison-note">${escape(advice.reason || advice.basis)}. ${actionable ? kickoffVerified ? "Both players are on your active roster; eligible slots and known kickoff locks checked." : "Provisional roster comparison: kickoff eligibility is unverified." : `Informational only: ${escape(scenario.reason || "Both players must be on your active roster to act on this start/sit comparison.")}`}${projectionWarning}</p>
     <div class="comparison-cards">${[a, b].map((player, index) => {
       const matchup = matchups[index], update = getPlayerStatusUpdate(player);
-      return `<div><strong>${escape(player.name)}</strong><p class="comparison-note">${Number.isFinite(player.projectedPoints) ? player.projectedPoints.toFixed(1) : "Unavailable"} projected</p><p class="comparison-note">${matchup.reason ? escape(matchup.reason) : `${matchup.isHome ? "vs" : "@"} ${escape(matchup.opponent)} · matchup ${matchup.rating}/100 · ${matchup.average.toFixed(1)} positional points allowed/game · ${matchup.games} games · ${matchup.confidence} confidence${matchup.partial ? " · partial week coverage" : ""}`}</p><p class="comparison-note">${escape(workload(player))}</p><details class="gm-action-details"><summary>Status source</summary><p class="comparison-note">${escape(update.label)}</p></details></div>`;
+      return `<div class="startsit-player"><div class="startsit-name">${renderComparisonPortrait(player)}<div><strong>${escape(player.name)}</strong><small>${escape(`${player.position} · ${player.team}`)}</small></div><b>${Number.isFinite(player.projectedPoints) ? player.projectedPoints.toFixed(1) : "—"}<small>projected</small></b></div>${renderStartSitMatchup(player, ranks[index], matchup, teamPoints[index])}${renderStartSitLog(player, logs[index], scaleMax)}<p class="comparison-note">${escape(workload(player))}</p><details class="gm-action-details"><summary>Status source</summary><p class="comparison-note">${escape(update.label)}</p></details></div>`;
     }).join("")}</div>
-    ${advice.adjusted ? `<p class="comparison-note">Matchup sensitivity: ${escape(a.name)} ${advice.adjusted.a.toFixed(1)} vs ${escape(b.name)} ${advice.adjusted.b.toFixed(1)}. Illustrative, not a new projection.</p>` : ""}
-    <details class="gm-action-details"><summary>Decision limits &amp; method</summary><p class="comparison-note">${escape(getProjectionSourceNote())} Sensitivity applies 25% of defense-vs-position deviation from the sampled mean, capped at ±10%; projections may already include matchup. Workload is context, not an extra bonus on top of projections. Injury flags require official active-list confirmation. Matchups are positional totals, not individual CB coverage; no weather, betting lines or role-news feed is included. ${advice.close ? "Treat this close call as uncertain, not a decisive edge. " : ""}Unknown kickoffs do not confirm a player is unlocked. The Lineup Optimizer remains projection-based and unchanged by this sensitivity model.</p></details>`;
+    ${hasBars ? `<p class="startsit-legend"><span class="good">Good week</span><span class="ok">Average</span><span class="bad">Bad week</span><span class="line">Projection</span>${logs.some(summary => summary.log?.some(game => game.partial)) ? '<span class="partial">Under half the snaps, not counted</span>' : ""}</p>` : ""}`;
+  setPageNote("compareNotes", `<p class="comparison-note"><strong>Matchup rank</strong> orders all 32 defenses by fantasy points allowed per game to the position this season, using Sleeper's standard totals. 1st allows the most. <strong>Good weeks</strong> are top-12 finishes for quarterbacks and tight ends and top-24 for running backs and wide receivers. <strong>Bad weeks</strong> are finishes outside the top 24 and top 48. Kickers and defenses use 10 or more points and under 5. A quarterback's games with under half the snaps are shown but not counted.</p><p class="comparison-note"><strong>Expected points</strong> are what the betting spread and total imply for the player's team.</p><p class="comparison-note"><strong>How much to trust them:</strong> in close calls since 2021, a team expected to score at least 5 more points had the better quarterback 63% of the time and the better running back 54%. It did not help with receivers. The easier matchup and fewer bad weeks picked the higher scorer only about half the time, so treat them as background.</p>${advice.adjusted ? `<p class="comparison-note">Matchup sensitivity: ${escape(a.name)} ${advice.adjusted.a.toFixed(1)} vs ${escape(b.name)} ${advice.adjusted.b.toFixed(1)}. Illustrative, not a new projection.</p>` : ""}<p class="comparison-note">${escape(getProjectionSourceNote())} Sensitivity applies 25% of defense-vs-position deviation from the sampled mean, capped at ±10%; projections may already include matchup. Workload is context, not an extra bonus on top of projections. Injury flags require official active-list confirmation. Matchups are positional totals, not individual CB coverage; weather and role news are not included. ${advice.close ? "Treat this close call as uncertain, not a decisive edge. " : ""}Unknown kickoffs do not confirm a player is unlocked. The Lineup Optimizer remains projection-based and unchanged by this sensitivity model.</p>`);
 }
 
 function getComparisonRosterScenario(playerA, playerB, manager) {
