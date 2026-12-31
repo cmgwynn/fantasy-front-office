@@ -5,7 +5,8 @@
         ![4, 6, 8].includes(playoffTeams) || playoffTeams > teams.length ||
         !Number.isInteger(regularWeeks) || regularWeeks < 3 || regularWeeks > 16 ||
         regularWeeks + (playoffTeams === 4 ? 2 : 3) > 18 ||
-        !Number.isInteger(completedWeeks) || completedWeeks < 2 || completedWeeks >= regularWeeks ||
+        !Number.isInteger(completedWeeks) || completedWeeks < 2 || completedWeeks > regularWeeks ||
+        (completedWeeks === regularWeeks && input.final !== true) ||
         typeof reseed !== "boolean") {
       throw new Error("Requires 4-32 even teams, 4/6/8 playoff spots, two completed weeks, remaining regular games, and single-week playoffs ending by Week 18.");
     }
@@ -151,22 +152,26 @@
         })),
         nextOpponentId: (() => {
           const game = nextGames.find(game => game.homeId === team.id || game.awayId === team.id);
+          if (!game) return null;
           return game.homeId === team.id ? game.awayId : game.homeId;
         })(),
         expectedWinEquivalents: team.wins / iterations
       })).sort((a, b) => b.qualified - a.qualified || b.champion - a.champion || a.id.localeCompare(b.id)) };
   }
 
-  async function loadSleeper(league, fetchJson) {
+  // allowFinished: also accept a season whose regular schedule is complete (history only, nothing left to forecast).
+  async function loadSleeper(league, fetchJson, { allowFinished = false } = {}) {
     const base = `https://api.sleeper.app/v1/league/${encodeURIComponent(league.leagueId)}`;
     const [metadata, nfl, rosters, users] = await Promise.all([
       fetchJson(base), fetchJson("https://api.sleeper.app/v1/state/nfl"),
       fetchJson(`${base}/rosters`), fetchJson(`${base}/users`)
     ]);
     const settings = metadata?.settings;
+    const sameSeason = String(nfl?.season) === String(league.season);
+    const finished = allowFinished && (Number(nfl?.season) > Number(league.season) || metadata?.status === "complete" ||
+      (sameSeason && (nfl?.season_type === "post" || (nfl?.season_type === "regular" && nfl.week >= settings?.playoff_week_start))));
     if (String(metadata?.league_id) !== String(league.leagueId) || String(metadata?.season) !== String(league.season) ||
-        String(nfl?.season) !== String(league.season) || nfl?.season_type !== "regular" ||
-        !Number.isInteger(nfl.week) || !settings ||
+        (!finished && (!sameSeason || nfl?.season_type !== "regular" || !Number.isInteger(nfl.week))) || !settings ||
         ![0, 1].includes(settings.playoff_seed_type) || settings.playoff_round_type !== 0 ||
         !Number.isInteger(settings.playoff_week_start) ||
         (settings.divisions !== undefined && settings.divisions !== 0) ||
@@ -174,14 +179,14 @@
         (settings.type !== undefined && ![0, 1, 2].includes(settings.type))) {
       throw new Error("Only current-season Sleeper regular leagues with explicit single-week playoff rules, no divisions and no median games are supported.");
     }
-    const completedWeeks = nfl.week - 1, regularWeeks = settings.playoff_week_start - 1;
+    const regularWeeks = settings.playoff_week_start - 1, completedWeeks = finished ? regularWeeks : nfl.week - 1;
     if (!Array.isArray(rosters) || rosters.length !== metadata.total_rosters || !Array.isArray(users)) {
       throw new Error("Complete Sleeper roster and user data is required.");
     }
     const names = new Map(users.map(user => [user.user_id, user.metadata?.team_name || user.display_name]));
     const teams = rosters.map(roster => ({ id: String(roster.roster_id), name: names.get(roster.owner_id) || `Team ${roster.roster_id}` }));
     if (rosters.some(roster => !Number.isInteger(roster.roster_id))) throw new Error("Invalid roster identifiers.");
-    const input = { teams, schedule: [], completedWeeks, regularWeeks, playoffTeams: settings.playoff_teams, reseed: settings.playoff_seed_type === 1 };
+    const input = { teams, schedule: [], completedWeeks, regularWeeks, playoffTeams: settings.playoff_teams, reseed: settings.playoff_seed_type === 1, ...(finished ? { final: true } : {}) };
     // Validate format before requesting a season of matchup data.
     validate(input, true);
     for (let first = 1; first <= regularWeeks; first += 4) {

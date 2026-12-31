@@ -145,6 +145,26 @@ test("Sleeper loader verifies all weeks and leaves current/future scores unused"
   assert.equal(simulate(input, 10).teams.length, 4);
 });
 
+test("a finished regular season replays real results only when asked, whatever the NFL calendar says", async () => {
+  for (const overrides of [{ nfl: { week: 5 } }, { nfl: { week: 7 } }, { nfl: { season_type: "post", week: 1 } },
+    { nfl: { season: "2027", season_type: "pre", week: 1 } }, { nfl: { season_type: "off", week: 0 }, metadata: { status: "complete" } }]) {
+    await assert.rejects(() => loadSleeper(league, sleeperFetch(overrides)));
+    const input = await loadSleeper(league, sleeperFetch(overrides), { allowFinished: true });
+    assert.equal(input.final, true);
+    assert.equal(input.completedWeeks, 4);
+    const report = simulate(input, 1);
+    report.teams.forEach(team => {
+      assert.equal(team.trajectory.length, 4);
+      assert.ok(team.trajectory.every(point => !point.projected && Number.isInteger(point.rank)));
+      assert.equal(team.nextOpponentId, null);
+    });
+  }
+  const running = await loadSleeper(league, sleeperFetch(), { allowFinished: true });
+  assert.equal(running.final, undefined);
+  assert.equal(running.completedWeeks, 2);
+  await assert.rejects(() => loadSleeper(league, sleeperFetch({ nfl: { season: "2025" } }), { allowFinished: true }));
+});
+
 test("Sleeper loader refuses unsupported settings, incomplete schedules and stale identities", async () => {
   for (const overrides of [
     { settings: { divisions: 2 } }, { settings: { league_average_match: 1 } },
