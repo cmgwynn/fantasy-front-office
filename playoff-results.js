@@ -104,7 +104,7 @@
     return calcPlayoffWeekProjection(manager.players || [], week).total;
   }
 
-  // A starter who is out, on bye or missing means the lineup is not finished, so its total is not a fair basis for odds.
+  // A starter without a projection (out, on bye, doubtful or an empty slot) makes the total too low to base odds on.
   function lineupReady(data, manager, weeks) {
     return weeks.every(week => {
       const lineup = data.starters.get(`${week}:${manager.rosterId}`) || [];
@@ -141,7 +141,7 @@
       const score = !totals ? "" : decided(game)
         ? `<strong>${totals.hasPoints ? totals.points.toFixed(1) : "--"}</strong><small>${resultLabel(game, won)}</small>`
         : started ? `<strong>${totals.points.toFixed(1)}</strong><small>proj ${totals.projected.toFixed(1)}</small>`
-        : `<strong>${totals.projected.toFixed(1)} proj</strong>${odds === null ? (totals.ready ? "" : "<small>Lineup not set</small>") : `<small class="${odds >= 50 ? "good" : ""}">${odds.toFixed(0)}% to win</small>`}`;
+        : `<strong>${totals.projected.toFixed(1)} proj</strong>${odds === null ? (totals.ready ? "" : "<small>Starter not projected</small>") : `<small class="${odds >= 50 ? "good" : ""}">${odds.toFixed(0)}% to win</small>`}`;
       const record = `${manager.wins || 0}-${manager.losses || 0}${manager.ties ? `-${manager.ties}` : ""}`;
       return `<div class="bracket-slot is-result${won ? " winner" : ""}${decided(game) && !won ? " is-out" : ""}${manager.rosterId === myRosterId ? " mine" : ""}">
         <span class="seed-pill">${seeds.get(String(id)) || "–"}</span>${renderTeamAvatarHTML(manager)}
