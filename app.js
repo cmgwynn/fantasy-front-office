@@ -36,6 +36,10 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   document.querySelectorAll(".tab-page").forEach(page => page.classList.toggle("active", page.id === tabId));
   const mobileTabSelect = document.getElementById("mobileTabSelect");
   if (mobileTabSelect) mobileTabSelect.value = tabId;
+  document.querySelectorAll("[data-phone-tab]").forEach(button => {
+    if (button.dataset.phoneTab === tabId) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
   document.querySelectorAll(".sidebar .nav-group").forEach(group => {
     const activeButton = group.querySelector(".nav-btn.active");
     group.classList.toggle("has-current", Boolean(activeButton));
@@ -693,7 +697,11 @@ function updateDynamicSeasonLabels() {
 
 function setStatus(txt) {
   const el = document.getElementById("statusLabel");
-  if (el) el.textContent = txt;
+  if (el) {
+    el.textContent = txt;
+    // Phones hide the line once a league is synced, so it only takes space when there is something to say.
+    el.classList.toggle("is-settled", /^Synced /.test(txt));
+  }
   const result = document.getElementById("connectionResult");
   if (result && (connectionSyncBusy || document.getElementById("tab-connect")?.classList.contains("active"))) result.textContent = txt;
   renderDataFreshness();
@@ -1009,7 +1017,7 @@ function finishConnection() {
   const welcome = document.getElementById("connectionWelcome");
   const manager = state.managers[Number(document.getElementById("teamSelect").value) || 0];
   welcome.hidden = false;
-  welcome.querySelector("[data-connection-welcome]").textContent = `Connected ${state.activeLeague.name}. Selected team: ${manager?.teamName || "choose your team"}. Confirm the Team selector, then review your lineup. Changes are made in your provider, not here.`;
+  welcome.querySelector("[data-connection-welcome]").textContent = `Connected ${state.activeLeague.name}. Your team: ${manager?.teamName || "not found"}. If that's wrong, open the league and change Team. Make lineup changes in your league app, not here.`;
 }
 
 function renderConnectionLayout() {
@@ -1064,6 +1072,7 @@ function renderContextBar() {
   if (!bar) return;
   const tabId = document.querySelector(".tab-page.active")?.id || "tab-inbox";
   const connected = Boolean(state.activeLeague && state.managers.length);
+  document.body.classList.toggle("has-league", connected);
   if (!CONTEXT_CONTROLS) return;
   const controls = tabId in CONTEXT_CONTROLS ? CONTEXT_CONTROLS[tabId] : "team week";
   bar.hidden = !connected || controls === null;
@@ -1084,11 +1093,21 @@ function renderContextBar() {
   }
   const html = pills.join("");
   const host = document.getElementById("ctxLeagues");
-  if (host.dataset.html !== html) { host.innerHTML = html; host.dataset.html = html; }
+  const redrawn = host.dataset.html !== html;
+  if (redrawn) {
+    host.innerHTML = html;
+    host.dataset.html = html;
+  }
   bar.classList.toggle("has-pills", pills.length > 0);
   bar.classList.toggle("is-inbox-all", inboxAll);
   bar.dataset.team = !inboxAll && controls.includes("team") ? "on" : "off";
   bar.dataset.week = !inboxAll && controls.includes("week") ? "on" : "off";
+  // Phones scroll the whole bar sideways, so bring the open league into view beside the week.
+  const current = redrawn && host.querySelector(".active");
+  if (current) {
+    const week = bar.querySelector(".ctx-week-field");
+    bar.scrollLeft += current.getBoundingClientRect().left - bar.getBoundingClientRect().left - (bar.scrollWidth > bar.clientWidth ? week.offsetWidth : 0) - 18;
+  }
   document.getElementById("tab-inbox")?.classList.toggle("is-all-leagues", inboxAll);
   const allHost = document.getElementById("gmAllLeagues");
   if (allHost) allHost.hidden = !inboxAll;
@@ -1200,6 +1219,12 @@ function renderInboxAllLeagues() {
 }
 
 document.addEventListener("click", event => {
+  const phoneTab = event.target.closest("[data-phone-tab]");
+  if (phoneTab) {
+    document.querySelector(`.nav-btn[data-tab="${phoneTab.dataset.phoneTab}"]`)?.click();
+    window.scrollTo(0, 0);
+    return;
+  }
   const scope = event.target.closest("[data-ctx-scope]");
   if (scope) {
     setInboxScope("all");
@@ -4772,6 +4797,7 @@ function renderOptimizerTotal(players, scores, scorePhase) {
   const observed = players.map(player => getOptimizerPlayerActual(player, scores, scorePhase)).filter(Number.isFinite);
   const actual = observed.reduce((sum, points) => sum + points, 0);
   const complete = players.length > 0 && observed.length === players.length;
+  if (live && !observed.length) return `<b>${projected === null ? "--" : projected.toFixed(1)}</b><span>${baseline ? "Projection estimate · includes provider baselines" : "Projected"}</span><span>No scores yet</span>`;
   return `<b>${projected === null ? "--" : projected.toFixed(1)}</b><span>${baseline ? "Projection estimate · includes provider baselines" : "Projected"}</span><strong class="opt-total-actual">Actual ${observed.length ? actual.toFixed(1) : "--"}${live ? " · so far" : final && complete ? " · final" : ""}</strong>${renderOptimizerDifference(complete ? actual : undefined, projected, live, baseline ? "est" : "proj")}${!complete ? `<span>${scorePhase === "UPCOMING" ? "Not started" : `${observed.length}/${players.length} player scores available; difference pending`}</span>` : ""}`;
 }
 
@@ -4809,7 +4835,7 @@ function renderOptimizerLineupRow(slot, player, scores, scorePhase) {
     <span class="opt-sheet-name"><strong>${draftEscapeHtml(player.name)}</strong><small><img class="team-logo-sm" src="${teamLogoUrl(player.team)}" alt="" onerror="this.remove()" />${draftEscapeHtml(player.position)} · ${draftEscapeHtml(player.team || "FA")}${kickoff.status === "unknown" ? "" : `<span class="optimizer-kickoff-status ${kickoff.status}">${draftEscapeHtml(status)}</span>`}</small></span>
     <span class="opt-sheet-num"${projection.baseline ? ' title="Provider baseline estimate, not verified custom-league scoring"' : ""}><b>${projected === null ? "--" : projected.toFixed(1)}</b><small>${draftEscapeHtml(projection.label)}</small></span>
     <span class="opt-sheet-num ${beat}"><b>${actual}</b><small>${scorePhase === "THIS WEEK" ? "So far" : scorePhase === "FINAL" ? "Final" : "Actual"}</small></span>
-    <span class="opt-sheet-difference">${renderOptimizerDifference(actualPoints, projected, scorePhase === "THIS WEEK", projection.basis)}</span>
+    <span class="opt-sheet-difference">${notStarted && scorePhase !== "FINAL" ? "" : renderOptimizerDifference(actualPoints, projected, scorePhase === "THIS WEEK", projection.basis)}</span>
   </div>`;
 }
 

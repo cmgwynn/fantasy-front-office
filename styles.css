@@ -2080,3 +2080,39 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 @media (max-width:640px) { .rank-list li { gap:8px; padding:8px; } .rank-list { gap:6px; } }
 .rank-body summary { display:inline-block; padding:6px 0; color:var(--text-muted); font-size:12px; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
 .rank-list .backfield-number small { display:block; color:var(--text-muted); font-size:11px; }
+
+/* Phones with a league connected: one slim top row, one row for week and league, and the main tools along the bottom. */
+.phone-tabs { display:none; }
+@media (max-width:620px) {
+  body.has-league { padding-top:max(6px, env(safe-area-inset-top)); padding-bottom:calc(76px + env(safe-area-inset-bottom)); gap:6px; }
+  .has-league .top-nav { padding:0 4px; border:0; background:none; }
+  .has-league .title-label { font-size:13px; letter-spacing:.02em; color:var(--text-muted); }
+  .has-league .header-more { min-height:36px; padding:6px 10px; border-color:transparent; background:transparent; color:var(--text-muted); }
+  .has-league .header-status-group #statusLabel.is-settled { display:none; }
+  .has-league .content-stack { display:flex; flex-direction:column; padding:0 10px 12px; border:0; background:none; overflow:visible; }
+  .has-league .content-stack > * { width:100%; }
+  .has-league .context-bar { position:sticky; top:0; z-index:5; flex:none; flex-wrap:nowrap; gap:6px; width:calc(100% + 20px); margin:0 -10px 10px; padding:6px 10px; border-width:0 0 1px; border-radius:0; background:var(--bg-base); overflow-x:auto; scrollbar-width:none; }
+  .has-league .context-bar::-webkit-scrollbar { display:none; }
+  .has-league .context-bar .ctx-fields { display:contents; }
+  .has-league .context-bar .ctx-leagues { order:1; flex:none; overflow:visible; padding:0; }
+  .has-league .context-bar .ctx-league { min-height:40px; }
+  .has-league .context-bar .ctx-field { flex:none; }
+  .has-league .context-bar .ctx-week-field { order:0; flex:none; }
+  .has-league .context-bar .ctx-league-field, .has-league .context-bar .ctx-team-field { order:2; max-width:210px; }
+  .has-league .context-bar .ctx-field select { width:auto; max-width:210px; min-height:40px; }
+  .has-league #decisionDataStatus:not(.has-errors) { order:9; margin:12px 0 0; }
+  .has-league #connectionWelcome { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; padding:8px 10px; }
+  .has-league #connectionWelcome[hidden] { display:none; }
+  .has-league #connectionWelcome span { flex:1 1 100%; }
+  .has-league #connectionWelcome button { min-height:36px; padding:4px 10px; }
+  .has-league .sidebar { position:fixed; inset:auto 0 0 0; z-index:15; display:block; padding:0 4px env(safe-area-inset-bottom); border-width:1px 0 0; border-radius:0; background:var(--bg-panel); }
+  .has-league .mobile-nav-label { display:none; }
+  .has-league .phone-tabs { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .phone-tab { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; min-height:56px; padding:6px 2px; border:0; border-radius:0; background:none; color:var(--text-muted); font:inherit; font-size:11px; font-weight:600; }
+  button.phone-tab:hover, button.phone-tab:active { background:rgba(255,255,255,0.045); color:var(--text-main); }
+  .has-league .load-strip { bottom:calc(68px + env(safe-area-inset-bottom)); }
+  button.phone-tab[aria-current="page"] { color:var(--accent); box-shadow:inset 0 2px var(--accent); }
+  /* The phone's own list picker opens from "All tools". */
+  .has-league .mobile-nav-select { position:absolute; top:0; right:4px; width:calc((100% - 8px) / 5); height:56px; opacity:0; cursor:pointer; }
+  .has-league .sidebar:has(.mobile-nav-select:focus-visible) .phone-tab-all { outline:2px solid var(--accent); outline-offset:-3px; }
+}
