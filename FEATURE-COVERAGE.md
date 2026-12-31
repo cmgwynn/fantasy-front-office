@@ -1269,9 +1269,30 @@ local-save risks, and the fact that plans do not submit provider transactions.
 These launch notices are not a legal compliance certification; legal review and
 commercial data/image usage verification remain outstanding.
 
+### Player Cards
+
+Players > Player Cards (`?tool=cards`) has RB, WR, TE and Teams tabs. The older links
+`?tool=backfields` and `?tool=downfield` open its RB and WR tabs. Position tabs rank the
+selected roster, this week's opponent and the best free agents, or every team, with the
+numbers that matter at that position. The Teams tab opens a game to show the backfield and
+downfield cards described below. No league is needed for the every-team view.
+
+Two things sit beside the projection and never change it:
+
+- Role flag: the last three games averaged 30%+ more or less work than the projection
+  assumes (and 3+ carries and targets for backs, 1.5+ targets for others). Checked on 2,725
+  cases from 2021 to 2026 against Sleeper's weekly projections: the next game's work was
+  closer to the projection 54-69% of the time, with no reliable scoring edge either way.
+- Stadium and forecast: `scripts/game-weather.js` reads the National Weather Service, whose
+  data is free for any purpose. (Open-Meteo's free tier excludes sites with ads.) Compared
+  with calm, dry outdoor games above freezing, half-PPR points minus projection, 95% interval,
+  2021-2026: wind 15+ mph -1.1 +/- 0.6 for WR/TE; rain or snow -0.9 +/- 0.6 for WR/TE;
+  domes +0.5 +/- 0.4 for WR. Cold and all RB effects were not distinguishable from zero.
+  These used weather recorded at kickoff, not forecasts.
+
 ### Backfield Cards
 
-Players > Backfield Cards (`?tool=backfields`) shows both backfields of every game
+The backfield card shows both backfields of every game
 in the current NFL week: league projection, a touchdown estimate, the last four
 games of carries plus targets by situation, and blocking against the opposing
 run defense. Projections and betting lines are treated as already including
@@ -1295,7 +1316,7 @@ labeled as opportunities, and rows under 10 plays are marked.
 
 ### Downfield Cards
 
-Players > Downfield Cards (`?tool=downfield`) shows every team's wide receivers and tight
+The downfield card shows every team's wide receivers and tight
 ends in separate sections, with target and air-yards share, deep and end-zone targets, a
 touchdown chance and separate "to WRs" and "to TEs" matchup ranks. `scripts/downfield-model.js`
 writes `data/downfield.json` in the same scheduled job as the backfield data.

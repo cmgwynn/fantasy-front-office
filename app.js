@@ -3,7 +3,7 @@
 // ============================================================================
 
 // Tools that use only the site's own published data, so anyone can open them without a league.
-const PUBLIC_TOOLS = new Set(["tab-backfields", "tab-downfield"]);
+const PUBLIC_TOOLS = new Set(["tab-cards"]);
 let connectReturnTab = "";
 
 // 1. Top-Level Tab & Sub-Tab Switcher
@@ -209,7 +209,7 @@ document.addEventListener("click", e => {
       case "tab-waiver": drawWaiverChart(); break;
       case "tab-analytics": drawSingleAnalyticsChart(); break;
       case "tab-weekly-matchups": renderWeeklyMatchups(); ensureWeeklyMatchups(); break;
-      case "tab-backfields": case "tab-downfield": ensureCardTool(navBtn.dataset.tab); break;
+      case "tab-cards": ensurePlayerCards(); break;
       case "tab-compare":
         renderPlayerComparison();
         ensureWeeklyMatchups();
@@ -1066,7 +1066,7 @@ var CONTEXT_CONTROLS = {
   "tab-inbox": "team week", "tab-intel": null, "tab-connect": null,
   "tab-roster": "team week", "tab-opt": "team week", "tab-planner": "team", "tab-waiver": "team week", "tab-trade": "team week",
   "tab-standings": "", "tab-matchup": "team week", "tab-bracket": "",
-  "tab-analytics": "week", "tab-weekly-matchups": "team week", "tab-backfields": "team week", "tab-downfield": "team week", "tab-compare": "team week", "tab-sos": "team week",
+  "tab-analytics": "week", "tab-weekly-matchups": "team week", "tab-cards": "team week", "tab-compare": "team week", "tab-sos": "team week",
   "tab-draft": "", "tab-grades": "team week", "tab-power": "", "tab-records": "", "tab-wrapped": "team"
 };
 var INBOX_SCOPE_KEY = "fantasy-front-office:inbox-scope";
@@ -9783,7 +9783,7 @@ function ensureTeamGradeSeasonData(seasonWindow) {
       .finally(() => {
         teamGradeSeasonLoads.delete(key);
         if (document.getElementById("tab-grades")?.classList.contains("active")) renderTeamGrades();
-        renderActiveCardTool();
+        renderPlayerCards();
       }));
   }
   return null;
@@ -10094,32 +10094,37 @@ function renderWeeklyMatchups() {
   if (unrated && !snapshot && !data?.loading) target.innerHTML += `<p class="comparison-note">${unrated} player${unrated === 1 ? "" : "s"} lack a verified rating and are not ranked.</p>`;
 }
 
-// Backfield Cards and Downfield Cards share loading, league lookups and the ranking of your players against free agents.
-const cardTools = {
-  "tab-backfields": { prefix: "backfield", file: "data/backfields.json", label: "Backfield", cards: () => FFOBackfields, positions: () => ["RB"] },
-  "tab-downfield": { prefix: "downfield", file: "data/downfield.json", label: "Downfield", cards: () => FFODownfield,
-    positions: () => { const value = document.getElementById("downfieldPosition").value; return value === "ALL" ? ["WR", "TE"] : [value]; } }
+// Player Cards: RB, WR and TE tabs that rank players, and a Teams tab with each game's backfield and downfield cards.
+const cardFiles = {
+  backfields: { file: "data/backfields.json", cards: () => FFOBackfields },
+  downfield: { file: "data/downfield.json", cards: () => FFODownfield }
 };
-Object.values(cardTools).forEach(tool => Object.assign(tool, { data: null, load: null, error: "", loadedAt: 0 }));
+Object.values(cardFiles).forEach(source => Object.assign(source, { data: null, load: null, error: "", loadedAt: 0 }));
+const playerCards = { view: "RB", limit: 24, lookup: () => null, hasLeague: false };
+const cardViewFiles = view => view === "RB" ? ["backfields"] : view === "TEAM" ? ["backfields", "downfield"] : ["downfield"];
 const cardPlanCache = { data: null, entry: null, plan: null };
 let cardLeaguesRequestedAt = 0;
 
-async function ensureCardTool(tabId) {
-  const tool = cardTools[tabId];
-  if (!tool.load && !(tool.data && Date.now() - tool.loadedAt < 30 * 60000)) {
-    tool.load = fetchJson(new URL(tool.file, document.baseURI)).then(data => {
-      tool.data = tool.cards().validate(data);
-      tool.loadedAt = Date.now();
-      tool.error = "";
-    }).catch(error => {
-      tool.error = error.message;
-    }).finally(() => {
-      tool.load = null;
-      renderCardTool(tabId);
-    });
-  }
-  renderCardTool(tabId);
-  return tool.load;
+async function ensurePlayerCards(view = playerCards.view) {
+  if (view !== playerCards.view) Object.assign(playerCards, { view, limit: 24 });
+  const loads = cardViewFiles(view).map(key => {
+    const source = cardFiles[key];
+    if (!source.load && !(source.data && Date.now() - source.loadedAt < 30 * 60000)) {
+      source.load = fetchJson(new URL(source.file, document.baseURI)).then(data => {
+        source.data = source.cards().validate(data);
+        source.loadedAt = Date.now();
+        source.error = "";
+      }).catch(error => {
+        source.error = error.message;
+      }).finally(() => {
+        source.load = null;
+        renderPlayerCards();
+      });
+    }
+    return source.load;
+  });
+  renderPlayerCards();
+  return Promise.all(loads);
 }
 
 // The Waiver Planner's plan for the selected league, or the reason there is none.
@@ -10158,72 +10163,111 @@ function getCardRestOfSeason() {
   }, 0) };
 }
 
-function renderCardRanks(tool, manager, owned, sameWeek) {
-  const panel = document.getElementById(`${tool.prefix}Ranks`);
-  panel.hidden = !sameWeek || !manager;
-  if (panel.hidden) return;
-  const positions = tool.positions(), sort = document.getElementById(`${tool.prefix}RankSort`).value;
-  const includeAvailable = document.getElementById(`${tool.prefix}RankAvailable`).checked;
+// The league's players at a position, scored with its rules.
+function getCardPlayers(position, owned, rest, manager) {
+  const opponent = state.managers[getScheduledOpponentIndex(manager)], against = new Set((opponent?.players || []).map(String));
   const taken = new Set(state.managers.flatMap(team => [...(team.players || []), ...(team.reserve || []), ...(team.taxi || [])].map(String)));
-  const rest = sort === "rest" ? getCardRestOfSeason() : {};
-  const target = document.getElementById(`${tool.prefix}RankResults`);
-  if (rest.loading) { target.innerHTML = '<p class="comparison-note"><span class="load-spinner is-small" aria-hidden="true"></span> Loading projections for the rest of your season…</p>'; return; }
-  const useRest = Boolean(rest.points);
-  const players = Object.values(state.players).filter(player => positions.includes(player.position) && !player.isDemo && !player.isPick &&
-    (owned.has(String(player.id)) || (player.isCurrentNfl && !taken.has(String(player.id)) && state.rawProj[player.id]))).map(player => {
-    const projection = state.rawProj[player.id] ? getOptimizerProjection(player) : null;
-    return { id: String(player.id), name: player.name, position: player.position, team: normalizeTeamCode(player.team || "") || "FA", mine: owned.has(String(player.id)), injury: player.injuryStatus,
-      points: projection?.points ?? null, estimated: Boolean(projection?.baseline), label: projection?.label, rest: useRest ? rest.points(player) : null,
-      locked: getPlayerGameDayStatus(player).locked, photo: avatarUrl(player) };
+  return Object.values(state.players).filter(player => player.position === position && !player.isDemo && !player.isPick &&
+    (owned.has(String(player.id)) || (player.isCurrentNfl && state.rawProj[player.id]))).map(player => {
+    const id = String(player.id), stats = state.rawProj[id], projection = stats ? getOptimizerProjection(player) : null;
+    const targets = Number(stats?.rec_tgt) || (Number(stats?.rec) || 0) * 1.3;
+    return { id, name: player.name, position, team: normalizeTeamCode(player.team || "") || "FA", mine: owned.has(id), opponent: against.has(id), taken: !owned.has(id) && taken.has(id), owned: taken.has(id), injury: player.injuryStatus,
+      points: projection?.points ?? null, estimated: Boolean(projection?.baseline), label: projection?.label, rest: rest ? rest(player) : null,
+      work: stats ? targets + (position === "RB" ? Number(stats.rush_att) || 0 : 0) : null, locked: getPlayerGameDayStatus(player).locked, photo: avatarUrl(player) };
   });
-  const { plan, note } = includeAvailable ? getCardPickupPlan(manager, tool.data.week) : {};
-  target.innerHTML = FFOPlayerRanks.render(tool.data, players, { positions, sort: useRest ? "rest" : "week", includeAvailable, plan,
-    note: sort === "rest" && rest.note ? rest.note : sort === "week" && note || "", restLabel: useRest ? `pts, wks ${rest.weeks[0]}–${rest.weeks.at(-1)}` : "" });
 }
 
-function renderCardTool(tabId) {
-  const tool = cardTools[tabId], { prefix, data, load, error } = tool, cards = tool.cards();
-  const target = document.getElementById(`${prefix}Results`);
-  if (!target || !document.getElementById(tabId).classList.contains("active")) return;
-  const status = document.getElementById(`${prefix}Status`);
-  if (!data) {
-    document.getElementById(`${prefix}Ranks`).hidden = true;
-    status.textContent = load ? `Loading ${tool.label.toLowerCase()} data…` : error ? `${tool.label} data could not be loaded. ${error} Reopen this tool to retry.` : `${tool.label} data loads when you open this tool.`;
+function renderCardList(view, data, manager, owned) {
+  const show = document.getElementById("cardsShow").value, sortBy = document.getElementById("cardsSort").value, { lookup, hasLeague } = playerCards;
+  const index = FFOPlayerRanks.indexPlayers(data, cardFiles[cardViewFiles(view)[0]].cards().summarize, lookup);
+  const scope = hasLeague && ["MINE", "FREE"].includes(show) ? "mine" : "all";
+  const inTeam = player => ["MINE", "FREE", "ALL"].includes(show) || player.team === show;
+  if (!hasLeague) {
+    const players = [...index.entries()].filter(([, item]) => (item.player.position || "RB") === view)
+      .map(([id, { player, code }]) => ({ id, name: player.name, position: view, team: code, points: null, photo: player.live?.photo, injury: player.live?.injuryStatus, mine: owned.has(id) })).filter(inTeam);
+    return FFOPlayerRanks.render(data, players, { position: view, sort: "work", scope: "all", index, limit: playerCards.limit });
+  }
+  const rest = sortBy === "rest" ? getCardRestOfSeason() : {};
+  if (rest.loading) return '<p class="comparison-note"><span class="load-spinner is-small" aria-hidden="true"></span> Loading projections for the rest of your season…</p>';
+  const useRest = Boolean(rest.points), includeAvailable = show !== "MINE";
+  const { plan, note } = includeAvailable && sortBy !== "work" ? getCardPickupPlan(manager, data.week) : {};
+  return FFOPlayerRanks.render(data, getCardPlayers(view, owned, rest.points, manager).filter(inTeam), { position: view, sort: sortBy === "work" ? "work" : useRest ? "rest" : "week", scope, includeAvailable, plan, index, limit: playerCards.limit,
+    note: sortBy === "rest" && rest.note ? rest.note : sortBy === "week" && show === "FREE" && note || "", restLabel: useRest ? `pts, wks ${rest.weeks[0]}–${rest.weeks.at(-1)}` : "" });
+}
+
+function fillCardGame(details) {
+  const body = details.querySelector("[data-game-body]"), game = cardFiles.backfields.data.games.find(item => item.id === details.dataset.game);
+  if (!body || body.childElementCount || !game) return;
+  body.innerHTML = [game.away, game.home].map(code => `<div class="cards-team"><h3>${draftEscapeHtml(NFL_TEAM_NAMES[code] || code)}</h3>${["backfields", "downfield"].map(key => {
+    const { data, cards } = cardFiles[key];
+    return data.teams[code] ? cards().cardHtml(data, cards().summarize(data, code, playerCards.lookup), playerCards.hasLeague) : "";
+  }).join("")}</div>`).join("");
+}
+
+function renderCardTeams(owned) {
+  const { backfields, downfield } = cardFiles, filter = document.getElementById("cardsTeam").value;
+  const mine = code => [backfields, downfield].some(({ data }) => data.teams[code]?.players.some(player => {
+    const live = owned.has(String(player.sleeperId)) && playerCards.lookup(player.sleeperId);
+    return live && (!live.team || live.team === code);
+  }));
+  const games = backfields.data.games.filter(game => filter === "ALL" || (filter === "ROSTER" ? mine(game.away) || mine(game.home) : [game.away, game.home].includes(filter)));
+  return games.map(game => `<details class="cards-game" data-game="${draftEscapeHtml(game.id)}" data-keep="${draftEscapeHtml(game.id)}"${games.length === 1 ? " open" : ""}><summary>${FFOBackfields.helpers.gameHeading(game)}</summary><div class="cards-game-body" data-game-body></div></details>`).join("")
+    || '<p class="comparison-note">No game this week has one of your running backs, receivers or tight ends.</p>';
+}
+
+function renderPlayerCards() {
+  const target = document.getElementById("cardsResults"), { view } = playerCards;
+  if (!target || !document.getElementById("tab-cards").classList.contains("active")) return;
+  document.querySelectorAll("[data-cards-view]").forEach(tab => {
+    const selected = tab.dataset.cardsView === view;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    if (selected) target.setAttribute("aria-labelledby", tab.id);
+  });
+  document.querySelectorAll("[data-cards-for]").forEach(element => { element.hidden = !element.dataset.cardsFor.split(" ").includes(view); });
+  const sources = cardViewFiles(view).map(key => cardFiles[key]), status = document.getElementById("cardsStatus");
+  const league = state.activeLeague, error = sources.map(source => source.error).find(Boolean);
+  document.getElementById("cardsConnect").hidden = Boolean(league);
+  if (sources.some(source => !source.data)) {
+    status.textContent = sources.some(source => source.load) ? "Loading player cards…" : error ? `Player cards could not be loaded. ${error} Reopen this tool to retry.` : "Player cards load when you open this tool.";
     target.replaceChildren();
     return;
   }
-  const filter = document.getElementById(`${prefix}Filter`);
-  if (filter.options.length === 2) Object.keys(data.teams).sort().forEach(code => filter.add(new Option(NFL_TEAM_NAMES[code] || code, code)));
-  document.getElementById(`${prefix}Week`).textContent = `Week ${data.week}`;
-  document.getElementById(`${prefix}Backtest`).textContent = cards.describeBacktest(data.backtest);
-  document.getElementById(`${prefix}RoleCheck`).textContent = FFOPlayerRanks.describeRoles(data);
-  const league = state.activeLeague;
+  const data = sources[0].data, show = document.getElementById("cardsShow"), team = document.getElementById("cardsTeam");
+  if (team.options.length === 2) Object.keys(data.teams).sort().forEach(code => [show, team].forEach(select => select.add(new Option(NFL_TEAM_NAMES[code] || code, code))));
+  document.getElementById("cardsWeek").textContent = `Week ${data.week}`;
+  sources.forEach(source => {
+    const name = source === cardFiles.backfields ? "backfield" : "downfield";
+    document.getElementById(`${name}Backtest`).textContent = source.cards().describeBacktest(source.data.backtest);
+    document.getElementById(`${name}RoleCheck`).textContent = FFOPlayerRanks.describeRoles(source.data);
+  });
   const live = Boolean(league && !league.isDemo && !state.workspaceSnapshot && league.provider !== "yahoo" && Number(league.season) === data.season);
   const sameWeek = live && Number(state.week) === data.week && !state.dataErrors.projections;
-  const manager = state.managers[Number(document.getElementById("teamSelect").value || 0)];
-  const owned = new Set((manager?.players || []).map(String));
+  const manager = state.managers[Number(document.getElementById("teamSelect").value || 0)], owned = new Set((manager?.players || []).map(String));
   const projectionNote = sameWeek ? "" : live ? ` Select week ${data.week} to see projected points and pickups.` : league ? " Connect a live league to see projected points in your scoring and rank your players against available ones." : " Injury updates appear once you connect a league, so check the latest news before you use these.";
   status.textContent = `${FFOBackfields.describeSource(data)}${projectionNote}${error ? ` Refresh failed: ${error}` : ""}`;
-  filter.querySelector('option[value="ROSTER"]').disabled = !state.managers.length;
-  if (!state.managers.length && filter.value === "ROSTER") filter.value = "ALL";
-  document.getElementById(`${prefix}Connect`).hidden = Boolean(league);
-  renderCardRanks(tool, manager, owned, sameWeek);
-  const positions = tool.positions();
-  target.innerHTML = cards.render(data, {
-    filter: filter.value, position: positions.length === 1 ? positions[0] : "ALL", hasLeague: sameWeek,
-    lookup: id => {
-      if (!league) return { photo: `https://sleepercdn.com/content/nfl/players/thumb/${encodeURIComponent(id)}.jpg` };
-      const player = live ? state.players[id] : null;
-      const projection = sameWeek && player && state.rawProj[id] ? getOptimizerProjection(player) : null;
-      return player ? { team: player.team ? normalizeTeamCode(player.team) : "", injuryStatus: player.injuryStatus, photo: avatarUrl(player), onRoster: owned.has(String(id)),
-        projection: projection?.points ?? null, projectionLabel: projection?.baseline ? projection.label : "proj pts" } : null;
-    }
+  // Start with the person's own players once a league is there, unless they picked something else.
+  if (sameWeek && manager && !playerCards.hasLeague) { show.value = "FREE"; document.getElementById("cardsSort").value = "week"; team.value = "ROSTER"; }
+  show.querySelectorAll('option[value="FREE"], option[value="MINE"]').forEach(option => { option.disabled = !sameWeek || !manager; });
+  team.querySelector('option[value="ROSTER"]').disabled = !state.managers.length;
+  document.getElementById("cardsSort").disabled = !sameWeek;
+  if (!sameWeek && ["FREE", "MINE"].includes(show.value)) show.value = "ALL";
+  if (!sameWeek) document.getElementById("cardsSort").value = "work";
+  if (!state.managers.length && team.value === "ROSTER") team.value = "ALL";
+  playerCards.hasLeague = Boolean(sameWeek && manager);
+  playerCards.lookup = id => {
+    if (!league) return { photo: `https://sleepercdn.com/content/nfl/players/thumb/${encodeURIComponent(id)}.jpg` };
+    const player = live ? state.players[id] : null;
+    const projection = sameWeek && player && state.rawProj[id] ? getOptimizerProjection(player) : null;
+    return player ? { team: player.team ? normalizeTeamCode(player.team) : "", injuryStatus: player.injuryStatus, photo: avatarUrl(player), onRoster: owned.has(String(id)),
+      projection: projection?.points ?? null, projectionLabel: projection?.baseline ? projection.label : "proj pts" } : null;
+  };
+  const open = new Set([...target.querySelectorAll("details[open][data-keep]")].map(details => details.dataset.keep));
+  target.innerHTML = view === "TEAM" ? renderCardTeams(owned) : renderCardList(view, data, manager, owned);
+  target.querySelectorAll("details[data-keep]").forEach(details => {
+    if (open.has(details.dataset.keep)) details.open = true;
+    if (details.open && details.dataset.game) fillCardGame(details);
   });
-}
-
-function renderActiveCardTool() {
-  const tabId = document.querySelector(".tab-page.active")?.id;
-  if (cardTools[tabId]) renderCardTool(tabId);
 }
 
 function renderStartSitAdvice() {
@@ -10411,7 +10455,7 @@ function renderAllViews(teamIdx) {
   renderOptimizerTab(teamIdx); renderWaiversTab();
   renderMatchupSim(); drawSingleAnalyticsChart();
   renderPlayerComparison();
-  renderActiveCardTool();
+  renderPlayerCards();
   renderWeeklyMatchups();
   if (["tab-weekly-matchups", "tab-compare"].includes(document.querySelector(".tab-page.active")?.id)) ensureWeeklyMatchups();
   renderTeamGrades();
@@ -10733,7 +10777,7 @@ function bindControlEvents() {
     renderTradeBuilderSide(true);
     updateTradeEvaluation();
     renderTradeTargets();
-    renderRosterTab(idx); renderOptimizerTab(idx); renderWaiversTab(); renderSosTab(); scheduleTradeFinderRender(); renderDraftRoom(); renderActiveCardTool(); buildTradeDatabase();
+    renderRosterTab(idx); renderOptimizerTab(idx); renderWaiversTab(); renderSosTab(); scheduleTradeFinderRender(); renderDraftRoom(); renderPlayerCards(); buildTradeDatabase();
     if (document.getElementById("inboxRecap")?.open) renderLeagueNewsletter();
     if (document.getElementById("tab-intel")?.classList.contains("active")) renderLeagueIntelTab();
     if (document.getElementById("tab-inbox")?.classList.contains("active")) renderGMInbox();
@@ -10802,9 +10846,21 @@ function bindControlEvents() {
   document.getElementById("waiverPos")?.addEventListener("change", renderWaiversTab);
   document.getElementById("waiverChartMode")?.addEventListener("change", renderWaiversTab);
   document.getElementById("analyticsPos")?.addEventListener("change", () => { updateAnalyticsDropdownOptions(); drawSingleAnalyticsChart(); });
-  ["backfieldFilter", "backfieldRankSort", "backfieldRankAvailable", "downfieldFilter", "downfieldPosition", "downfieldRankSort", "downfieldRankAvailable"]
-    .forEach(id => document.getElementById(id)?.addEventListener("change", renderActiveCardTool));
-  document.addEventListener("ffo:gameday-data", renderActiveCardTool);
+  ["cardsShow", "cardsSort", "cardsTeam"].forEach(id => document.getElementById(id)?.addEventListener("change", () => { playerCards.limit = 24; renderPlayerCards(); }));
+  document.getElementById("cardsTabs")?.addEventListener("click", event => { const tab = event.target.closest("[data-cards-view]"); if (tab) ensurePlayerCards(tab.dataset.cardsView); });
+  document.getElementById("cardsTabs")?.addEventListener("keydown", event => {
+    const tabs = [...event.currentTarget.querySelectorAll("[data-cards-view]")], at = tabs.indexOf(event.target);
+    const next = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key];
+    if (at < 0 || next === undefined) return;
+    event.preventDefault();
+    const tab = tabs[(next + tabs.length) % tabs.length];
+    ensurePlayerCards(tab.dataset.cardsView);
+    tab.focus();
+  });
+  document.getElementById("cardsResults")?.addEventListener("click", event => { if (event.target.closest("[data-cards-more]")) { playerCards.limit += 24; renderPlayerCards(); } });
+  // A game's cards are drawn when it is opened, so the Teams tab stays light on phones.
+  document.getElementById("cardsResults")?.addEventListener("toggle", event => { if (event.target.open && event.target.dataset.game) fillCardGame(event.target); }, true);
+  document.addEventListener("ffo:gameday-data", renderPlayerCards);
   document.getElementById("weeklyMatchupPosition")?.addEventListener("change", renderWeeklyMatchups);
   document.getElementById("weeklyMatchupScope")?.addEventListener("change", renderWeeklyMatchups);
   document.getElementById("weeklyMatchupProjection")?.addEventListener("change", renderWeeklyMatchups);
@@ -11310,7 +11366,7 @@ async function bootWorkspace() {
 const TOOL_DEEP_LINKS = Object.freeze({
   inbox: "tab-inbox", gameday: "tab-intel", connect: "tab-connect", roster: "tab-roster", lineup: "tab-opt", schedule: "tab-planner",
   waivers: "tab-waiver", trade: "tab-trade", standings: "tab-standings", matchup: "tab-matchup", playoffs: "tab-bracket",
-  players: "tab-analytics", compare: "tab-compare", backfields: "tab-backfields", downfield: "tab-downfield", sos: "tab-sos", draft: "tab-draft", grades: "tab-grades",
+  players: "tab-analytics", compare: "tab-compare", cards: "tab-cards", backfields: "tab-cards", downfield: "tab-cards", sos: "tab-sos", draft: "tab-draft", grades: "tab-grades",
   power: "tab-power", records: "tab-records", wrapped: "tab-wrapped"
 });
 
@@ -11324,7 +11380,7 @@ function applyToolDeepLink() {
     }
     return;
   }
-  const tabId = TOOL_DEEP_LINKS[new URLSearchParams(location.search).get("tool")];
+  const tool = new URLSearchParams(location.search).get("tool"), tabId = TOOL_DEEP_LINKS[tool];
   if (!tabId || !document.querySelector(`.nav-btn[data-tab="${tabId}"]`)) return;
   if (!state.activeLeague && tabId !== "tab-connect" && !PUBLIC_TOOLS.has(tabId)) {
     activateTab("tab-connect");
@@ -11333,7 +11389,7 @@ function applyToolDeepLink() {
     return;
   }
   activateTab(tabId);
-  if (PUBLIC_TOOLS.has(tabId)) ensureCardTool(tabId);
+  if (tabId === "tab-cards") ensurePlayerCards({ backfields: "RB", downfield: "WR" }[tool]);
 }
 
 function finishBootWorkspace() {

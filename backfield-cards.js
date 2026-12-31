@@ -30,7 +30,7 @@
     const shown = active.filter(player => player.recent?.all > 0 || player.live?.projection >= 3)
       .sort((a, b) => (b.live?.projection ?? -1) - (a.live?.projection ?? -1) || (b.recent?.all || 0) - (a.recent?.all || 0) || b.touchdownChance - a.touchdownChance).slice(0, 3);
     const absent = players.filter(player => player.out && player.recent && player.recent.all >= 0.15 * team.totals.all);
-    return { code, team, shown, absent };
+    return { code, team, active, shown, absent };
   }
 
   function leader(summary, key) {
@@ -109,6 +109,25 @@
       ${usageHtml(summary)}${matchupHtml(data, summary)}</article>`;
   }
 
+  const WINDY = 15, RAINY = 60;
+  // Stadium and forecast in a few words. Older data files only say whether the game is indoors.
+  function venueText(game) {
+    const { kind, forecast } = game.venue || { kind: game.indoors ? "dome" : null };
+    if (kind === "dome") return "Dome";
+    if (kind === "retractable") return "Retractable roof";
+    if (!forecast) return kind === "outdoors" ? "Outdoors" : "";
+    return ["Outdoors", `${Math.round(forecast.temp)}°F`, `wind ${forecast.wind} mph`, forecast.rain >= 20 ? `${forecast.rain}% chance of ${forecast.snow ? "snow" : "rain"}` : ""].filter(Boolean).join(", ");
+  }
+
+  // Only conditions that moved results beyond the projection in 2021-2026 games are called out (see FEATURE-COVERAGE.md).
+  function weatherNote(game, position) {
+    const { kind, forecast } = game?.venue || {}, catcher = ["WR", "TE"].includes(position);
+    if (forecast?.wind >= WINDY) return catcher ? { label: "Windy", text: `Wind near ${forecast.wind} mph is forecast. In past games with 15+ mph, receivers and tight ends scored about 1 point less than projected, compared with calm games.` }
+      : { label: "", text: `Wind near ${forecast.wind} mph is forecast. In past games with 15+ mph, running backs showed no reliable change.` };
+    if (catcher && forecast?.rain >= RAINY) return { label: forecast.snow ? "Snow likely" : "Rain likely", text: "In past wet games, receivers and tight ends scored about 1 point less than projected, compared with dry ones." };
+    return position === "WR" && kind === "dome" ? { label: "", text: "In domes, wide receivers have scored about half a point more than projected, compared with outdoor games in good weather." } : null;
+  }
+
   function gameHeading(game) {
     const [year, month, day] = game.date.split("-").map(Number), [hour, minute] = game.time.split(":").map(Number);
     const date = new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
@@ -116,7 +135,7 @@
     const line = lines => `${game.home} ${signed(-lines.spread)}, total ${lines.total}`;
     const moved = game.lines && game.firstLines && (game.lines.spread !== game.firstLines.spread || game.lines.total !== game.firstLines.total);
     return `<h3>${escape(game.away)} at ${escape(game.home)}</h3><p>${[`${date}${kickoff}`, game.lines ? line(game.lines) : "No betting line yet",
-      moved ? `was ${line(game.firstLines)} on ${new Date(game.firstSeen).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "", game.indoors ? "Indoors" : ""].filter(Boolean).map(escape).join(" · ")}</p>`;
+      moved ? `was ${line(game.firstLines)} on ${new Date(game.firstSeen).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "", venueText(game)].filter(Boolean).map(escape).join(" · ")}</p>`;
   }
 
   // filter: "ALL", "ROSTER" or a team code.
@@ -145,8 +164,8 @@
     return data;
   }
 
-  const helpers = Object.freeze({ escape, percent, ordinal, gameHeading, roleHtml, ROLE_TEXT, OUT, SMALL_SAMPLE });
-  const api = Object.freeze({ helpers, touchdownChance, summarize, reads, render, describeSource, describeBacktest, validate });
+  const helpers = Object.freeze({ escape, percent, ordinal, gameHeading, venueText, weatherNote, roleHtml, ROLE_TEXT, OUT, SMALL_SAMPLE });
+  const api = Object.freeze({ helpers, cardHtml, touchdownChance, summarize, reads, render, describeSource, describeBacktest, validate });
   if (typeof window !== "undefined") window.FFOBackfields = api;
   if (typeof module !== "undefined") module.exports = api; // the nightly data build backtests this same formula
 })();

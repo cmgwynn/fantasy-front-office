@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/build-backfields.js
-      - run: node --test tests/backfield-model.test.js tests/backfield-cards.test.js tests/downfield.test.js
+      - run: node --test tests/game-weather.test.js tests/backfield-model.test.js tests/backfield-cards.test.js tests/downfield.test.js
       - name: Commit new data
         run: |
           git config user.name "github-actions[bot]"

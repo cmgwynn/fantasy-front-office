@@ -1,25 +1,27 @@
-// Ranks your players at a position against each other and against the free agents in that league.
+// Player Cards' position tabs: ranks your players against each other and that league's free agents, or everyone.
 // Add and drop advice always comes from the Waiver Planner's plan, so the two tools never disagree.
 (() => {
-  const { escape, ordinal, roleHtml, OUT } = (typeof window !== "undefined" ? window.FFOBackfields : require("./backfield-cards.js")).helpers;
-  const AVAILABLE_SHOWN = 5;
+  const { escape, percent, ordinal, roleHtml, venueText, weatherNote, OUT, SMALL_SAMPLE } = (typeof window !== "undefined" ? window.FFOBackfields : require("./backfield-cards.js")).helpers;
+  const AVAILABLE_SHOWN = 5, ALL_SHOWN = 24;
   const TITLES = { WR: "Wide receivers", TE: "Tight ends", RB: "Running backs" };
   const signed = value => `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
 
-  // players: [{ id, name, position, team, mine, points, rest, injury, locked }]. points is this week, rest is the remaining league weeks.
-  function rank(players, { position, sort = "week", includeAvailable = true, plan = null, roles = {} }) {
-    const value = player => sort === "rest" ? player.rest : player.points;
+  // players: [{ id, name, position, team, mine, opponent, taken, points, rest, injury, locked }]. points is this week, rest is the remaining league weeks.
+  function rank(players, { position, sort = "week", scope = "mine", includeAvailable = true, plan = null, roles = {} }) {
+    const value = player => sort === "rest" ? player.rest : sort === "work" ? roles[player.id]?.recent ?? null : player.points;
     const known = player => Number.isFinite(value(player));
     const order = (a, b) => (known(b) - known(a)) || (known(a) ? value(b) - value(a) : 0) || a.name.localeCompare(b.name);
     const pool = players.filter(player => player.position === position);
     const mine = pool.filter(player => player.mine).sort(order);
     const planned = new Map((plan?.moves || []).map((move, index) => [move.add.id, { ...move, index }]));
     const single = new Map((plan?.singles || []).map(move => [move.add.id, move]));
-    const ranked = pool.filter(player => !player.mine && known(player) && value(player) > 0 && !OUT.includes(player.injury)).sort(order);
-    const available = !includeAvailable ? [] : ranked.filter((player, index) => index < AVAILABLE_SHOWN || planned.has(player.id));
-    const weakest = mine.filter(known).at(-1);
-    return mine.concat(available).sort(order).map((player, index) => ({ ...player, rank: index + 1, value: known(player) ? value(player) : null, role: roles[player.id] || null,
-      advice: player.mine ? null : advise(player, { planned: planned.get(player.id), single: single.get(player.id), plan, sort, weakest, role: roles[player.id] }) }));
+    const ranked = pool.filter(player => !player.mine && !player.taken && known(player) && value(player) > 0 && !OUT.includes(player.injury)).sort(order);
+    const available = scope === "all" ? pool.filter(player => !player.mine && known(player) && value(player) > 0) : !includeAvailable ? [] : ranked.filter((player, index) => index < AVAILABLE_SHOWN || planned.has(player.id));
+    const weakest = mine.filter(player => known(player) && value(player) > 0 && !OUT.includes(player.injury)).at(-1);
+    // This week's opponent's players, so both sides of the matchup are on one list.
+    const opponents = scope === "mine" && includeAvailable ? pool.filter(player => player.opponent && !player.mine) : [];
+    return mine.concat(available, opponents).sort(order).map((player, index) => ({ ...player, rank: index + 1, value: known(player) ? value(player) : null, role: roles[player.id] || null,
+      advice: player.mine || player.taken || !mine.length ? null : advise(player, { planned: planned.get(player.id), single: single.get(player.id), plan, sort, weakest, role: roles[player.id] }) }));
   }
 
   function advise(player, { planned, single, plan, sort, weakest, role }) {
@@ -39,36 +41,75 @@
     return { tone: "", text: over >= 1 ? `Would not start for you this week, but projects ${signed(over)} over ${weakest.name}.${caution}` : "Would not improve your lineup this week." };
   }
 
+  const VS = { RB: ["yardsPerCarry", "RBs"], WR: ["yardsPerGame", "WRs"], TE: ["yardsPerGame", "TEs"] };
+  const opponentRank = (data, opponent, position) => (data.defense[position] || data.defense)[opponent]?.ranks[VS[position][0]];
+
+  // Rank 1 of 32 is the easiest opponent.
+  const easeText = place => place <= 16 ? `${place === 1 ? "" : `${ordinal(place)} `}easiest` : `${place === 32 ? "" : `${ordinal(33 - place)} `}toughest`;
+
   function matchups(data, team, position) {
-    const table = data.defense[position] || data.defense, field = position === "RB" ? "yardsPerCarry" : "yardsPerGame";
     return (data.schedule?.[team] || []).slice(0, 4).map(([week, opponent]) => {
-      const place = table[opponent]?.ranks[field];
+      const place = opponentRank(data, opponent, position);
       return `Wk ${week} ${opponent}${place ? ` (${ordinal(place)})` : ""}`;
     }).join(", ");
   }
 
-  function rowHtml(data, row, position, unit) {
-    const role = row.role, work = position === "RB" ? "chances" : "targets";
-    const detail = role ? `${role.recent.toFixed(1)} ${work} a game lately, ${role.season.toFixed(1)} this season. Last ${role.last.length}: ${role.last.join(", ")}.${role.big ? ` ${role.big} of ${role.games} games with 15+ PPR points.` : ""}` : "No work in the games we have.";
-    const next = matchups(data, row.team, position);
-    return `<li class="${row.mine ? "is-mine" : "is-available"}"><span class="rank-place">${row.rank}</span>
-      <span class="matchup-photo" aria-hidden="true">${escape(row.name.charAt(0))}${row.photo ? `<img src="${escape(row.photo)}" alt="" loading="lazy" onerror="this.hidden=true">` : ""}</span>
-      <div class="rank-body"><strong>${escape(row.name)}</strong> <small>${escape(row.team)}${row.injury && row.injury !== "Healthy" ? ` · ${escape(row.injury)}` : ""}</small>
-        <p class="rank-tags"><span class="rank-owner">${row.mine ? "Your roster" : "Available"}</span>${roleHtml(role)}</p>
-        ${row.advice ? `<p class="rank-advice${row.advice.tone ? ` is-${row.advice.tone}` : ""}">${escape(row.advice.text)}</p>` : ""}
-        <details><summary>Recent work and next opponents<span class="sr-only"> for ${escape(row.name)}</span></summary><p>${escape(detail)}</p>${next ? `<p>Next: ${escape(next)}. 1st is the easiest matchup.</p>` : ""}</details></div>
-      <div class="backfield-number"><strong>${row.value === null ? "–" : row.value.toFixed(1)}</strong><small>${escape(row.estimated && unit === "proj pts" ? row.label : unit)}</small></div></li>`;
+  // Shown for players projected for 4+ points, the group this was checked on.
+  // Recent work well above or below what the projection assumes. work is the projected carries plus targets, or targets.
+  function roleGap(role, position, work) {
+    if (!role || role.role === "new" || !(work > 0)) return null;
+    const gap = role.recent - work, least = position === "RB" ? 3 : 1.5, unit = position === "RB" ? "carries and targets" : "targets";
+    const above = role.recent >= 1.3 * work && gap >= least, below = role.recent <= 0.7 * work && -gap >= least;
+    if (!above && !below) return null;
+    return { label: above ? "Role above projection" : "Role below projection", above,
+      text: `Averaged ${role.recent.toFixed(1)} ${unit} over the last three games, but projected for ${work.toFixed(1)}. Check the news for why. In past cases like this, the projection was usually closer than the recent games.` };
   }
 
-  // note: why something is missing or limited, in plain words.
-  function render(data, players, { positions, sort, includeAvailable, plan, note = "", restLabel = "rest of season" }) {
-    const unit = sort === "rest" ? restLabel : "proj pts";
-    const lists = positions.map(position => {
-      const rows = rank(players, { position, sort, includeAvailable, plan, roles: data.roles });
-      return `<section class="rank-group downfield-group is-${position}"><h4><span class="downfield-tag">${position}</span>${TITLES[position]}</h4>${
-        rows.length ? `<ol class="rank-list">${rows.map(row => rowHtml(data, row, position, unit)).join("")}</ol>` : `<p class="comparison-note">No ${TITLES[position].toLowerCase()} to rank.</p>`}</section>`;
-    }).join("");
-    return `${note ? `<p class="comparison-note">${escape(note)}</p>` : ""}<div class="rank-groups">${lists}</div>`;
+  // The numbers that matter for each position, from the team's last four games.
+  function statCells(position, player, team) {
+    const recent = player?.recent;
+    if (!recent) return [];
+    const share = value => value === null || value === undefined ? "–" : percent(value), of = (count, total) => total ? `${count} of ${total}` : "–";
+    if (position === "RB") return [["Carries", recent.carries], ["Targets", recent.targets], ["Inside 10", of(recent.inside10, team.totals.inside10)], ["2-minute", of(recent.twoMinute, team.totals.twoMinute)]];
+    if (position === "WR") return [["Targets", share(recent.targetShare)], ["Air yards", share(recent.airShare)], ["Deep", recent.deep], ["End zone", recent.endZone]];
+    return [["Targets", share(recent.targetShare)], ["Red zone", of(recent.redZone || 0, team.redZone || 0)], ["End zone", recent.endZone], ["Air yards", share(recent.airShare)]];
+  }
+
+  // Every player in the data file with their team, game and touchdown chance, keyed by Sleeper id.
+  function indexPlayers(data, summarize, lookup) {
+    const index = new Map();
+    for (const game of data.games) for (const code of [game.away, game.home]) {
+      const { team, active } = summarize(data, code, lookup);
+      active.forEach(player => player.sleeperId && index.set(String(player.sleeperId), { player, team, code, game }));
+    }
+    return index;
+  }
+
+  const OWNERS = { mine: "Your roster", opponent: "Your opponent", available: "Available", taken: "On another team" };
+  function rowHtml(data, row, position, unit, index) {
+    const role = row.role, info = index.get(row.id), work = position === "RB" ? "carries and targets" : "targets";
+    const detail = role ? `${role.recent.toFixed(1)} ${work} a game lately, ${role.season.toFixed(1)} this season. Last ${role.last.length}: ${role.last.join(", ")}.${role.big ? ` ${role.big} of ${role.games} games with 15+ PPR points.` : ""}` : "No work in the games we have.";
+    const next = matchups(data, row.team, position), gap = row.points >= 4 ? roleGap(role, position, row.work) : null, game = info?.game, note = weatherNote(game, position);
+    const place = info && opponentRank(data, info.team.opponent, position), chance = info?.player.touchdownChance;
+    const cells = statCells(position, info?.player, info?.team), few = position !== "RB" && info?.player.recent?.targets < SMALL_SAMPLE;
+    const owner = row.mine ? "mine" : row.opponent ? "opponent" : row.taken ? "taken" : row.owned === false ? "available" : "";
+    return `<li class="${row.mine ? "is-mine" : owner === "available" ? "is-available" : ""}"><span class="rank-place">${row.rank}</span>
+      <span class="matchup-photo" aria-hidden="true">${escape(row.name.charAt(0))}${row.photo ? `<img src="${escape(row.photo)}" alt="" loading="lazy" onerror="this.hidden=true">` : ""}</span>
+      <div class="rank-body"><strong>${escape(row.name)}</strong> <small>${escape(row.team)}${row.injury && row.injury !== "Healthy" ? ` · ${escape(row.injury)}` : ""}</small>
+        ${info ? `<p>${info.team.isHome ? "vs" : "at"} ${escape(info.team.opponent)}${place ? `, ${easeText(place)} for ${VS[position][1]}` : ""}${venueText(game) ? ` · ${escape(venueText(game))}` : ""}</p>` : ""}
+        <p class="rank-tags">${owner ? `<span class="rank-owner is-${owner}">${OWNERS[owner]}</span>` : ""}${roleHtml(role)}${gap ? `<span class="role-tag is-gap">${gap.label}</span>` : ""}${note?.label ? `<span class="role-tag is-weather">${escape(note.label)}</span>` : ""}</p>
+        ${row.advice ? `<p class="rank-advice${row.advice.tone ? ` is-${row.advice.tone}` : ""}">${escape(row.advice.text)}</p>` : ""}</div>
+      <div class="backfield-number"><strong>${row.value === null ? "–" : row.value.toFixed(1)}</strong><small>${escape(row.estimated && unit === "proj pts" ? row.label : unit)}</small>${Number.isFinite(chance) ? `<small class="rank-chance"><b>${percent(chance)}</b> TD chance</small>` : ""}</div>
+      ${cells.length ? `<dl class="downfield-stats${few ? " is-small" : ""}">${cells.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}${few ? `<div class="downfield-few">Only ${info.player.recent.targets} target${info.player.recent.targets === 1 ? "" : "s"} in the last four games</div>` : ""}</dl>` : ""}
+      <details data-keep="p${escape(row.id)}"><summary>${gap ? "Why the role flag, recent" : "Recent"} work and next opponents<span class="sr-only"> for ${escape(row.name)}</span></summary>${gap ? `<p><b>${gap.label}:</b> ${escape(gap.text)}</p>` : ""}${note ? `<p>${escape(note.text)}</p>` : ""}<p>${escape(detail)}</p>${next ? `<p>Next: ${escape(next)}. 1st is the easiest matchup.</p>` : ""}</details></li>`;
+  }
+
+  // scope "mine" ranks the roster (and free agents when includeAvailable is on); "all" ranks every player given.
+  function render(data, players, { position, sort = "week", scope = "mine", includeAvailable = true, plan, note = "", restLabel = "", index = new Map(), limit = ALL_SHOWN }) {
+    const unit = sort === "rest" ? restLabel : sort === "work" ? position === "RB" ? "chances a game" : "targets a game" : "proj pts";
+    const rows = rank(players, { position, sort, scope, includeAvailable, plan, roles: data.roles }), shown = rows.slice(0, scope === "all" ? limit : undefined);
+    return `${note ? `<p class="comparison-note">${escape(note)}</p>` : ""}${shown.length ? `<ol class="rank-list">${shown.map(row => rowHtml(data, row, position, unit, index)).join("")}</ol>` : `<p class="comparison-note">No ${TITLES[position].toLowerCase()} to show.</p>`}${
+      rows.length > shown.length ? `<button type="button" class="btn-builder-action" data-cards-more>Show ${Math.min(ALL_SHOWN, rows.length - shown.length)} more</button>` : ""}`;
   }
 
   // What happened after each label this season, so the reader can judge it.
@@ -78,7 +119,7 @@
     return parts.length ? `This season, over their next three games, ${parts.join("; ")}.` : "There are not enough games yet this season to check these labels.";
   }
 
-  const api = Object.freeze({ rank, render, matchups, describeRoles });
+  const api = Object.freeze({ rank, render, matchups, roleGap, indexPlayers, describeRoles });
   if (typeof window !== "undefined") window.FFOPlayerRanks = api;
   if (typeof module !== "undefined") module.exports = api;
 })();
