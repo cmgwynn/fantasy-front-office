@@ -1983,31 +1983,63 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 .wrapped-key { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:11px; color:var(--text-muted); }
 .wrapped-key span::before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:2px; background:#5C7268; }
 .wrapped-key .is-median::before { height:2px; vertical-align:middle; background:var(--text-main); }
-.wrapped-facts { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:0 28px; }
-.wrapped-facts > div { min-width:0; padding:16px 0; border-top:1px solid var(--border); }
-.wrapped-facts dd { display:grid; gap:4px; }
-.wrapped-facts strong { font-size:24px; line-height:1.2; overflow-wrap:anywhere; }
-.wrapped-facts dd span { font-size:13px; line-height:1.45; color:var(--text-muted); overflow-wrap:anywhere; }
+.wrapped-hero .team-initials, .wrapped-facts .team-initials, .wrapped-awards .team-initials { width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:var(--bg-base); color:var(--accent); font-size:11px; font-weight:800; }
+#wrappedResults .team-initials img { width:100%; height:100%; object-fit:cover; }
+.wrapped-hero-team .team-initials { width:64px; height:64px; flex-basis:64px; font-size:18px; }
+.wrapped-weeks .team-initials { width:100%; max-width:30px; height:auto; aspect-ratio:1; margin-top:4px; font-size:9px; }
+.wrapped-player { position:relative; display:block; flex:0 0 auto; width:52px; height:52px; }
+.wrapped-photo { display:grid; place-items:center; width:100%; height:100%; overflow:hidden; border-radius:50%; background:var(--bg-base); color:var(--accent); font-weight:800; }
+.wrapped-photo:has(img) > span { display:none; }
+.wrapped-photo img { width:100%; height:100%; object-fit:cover; object-position:center top; }
+.wrapped-player.is-defense .wrapped-photo img { object-fit:contain; padding:12%; }
+.wrapped-logo { position:absolute; right:-6px; bottom:-4px; width:44%; height:44%; padding:2px; border-radius:50%; background:var(--text-main); object-fit:contain; }
+.wrapped-facts { display:flex; flex-wrap:wrap; gap:12px; }
+.wrapped-facts + .wrapped-facts { margin-top:-12px; }
+.wrapped-facts > div { flex:1 1 240px; min-width:0; padding:18px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); }
+.wrapped-facts dd { display:grid; gap:4px; margin-top:6px; }
+.wrapped-facts strong { font-size:28px; line-height:1.15; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.wrapped-detail { font-size:13px; line-height:1.45; color:var(--text-muted); overflow-wrap:anywhere; }
+.wrapped-facts.is-who > div { text-align:center; }
+.wrapped-facts.is-who dd { justify-items:center; margin-top:12px; }
+.wrapped-facts.is-who strong { font-size:20px; }
+.wrapped-facts.is-who .wrapped-player, .wrapped-facts.is-who .team-initials { width:96px; height:96px; margin-bottom:8px; font-size:26px; }
 .wrapped-facts .is-good strong { color:var(--good); }
 .wrapped-facts .is-bad strong { color:var(--bad); }
 .wrapped-facts .is-warn strong { color:var(--warn); }
 .wrapped-facts .is-accent strong { color:var(--accent); }
-.wrapped-awards h3 { margin-bottom:8px; font-size:20px; }
-.wrapped-awards ul { list-style:none; }
-.wrapped-awards li { display:grid; grid-template-columns:190px minmax(0,1fr) auto; align-items:center; gap:4px 16px; padding:12px; border-top:1px solid var(--border); }
-.wrapped-awards li.is-mine { background:var(--accent-bg); }
-.wrapped-award-title { font-size:13px; color:var(--text-muted); }
+.wrapped-duel { display:grid; gap:8px; margin-top:8px; }
+.wrapped-duel > div { display:flex; align-items:center; gap:10px; min-width:0; }
+.wrapped-duel p { flex:1; min-width:0; font-size:12px; }
+.wrapped-duel p span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.wrapped-duel i { display:block; height:8px; margin-top:4px; border-radius:4px; background:#5C7268; }
+.wrapped-duel .is-strong i { background:var(--accent); }
+.wrapped-duel b { min-width:44px; text-align:right; font-size:14px; font-variant-numeric:tabular-nums; color:var(--text-muted); }
+.wrapped-duel .is-strong b { color:var(--text-main); }
+.wrapped-beaten { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.wrapped-beaten .team-initials { width:28px; height:28px; flex-basis:28px; font-size:9px; }
+.wrapped-awards h3 { margin-bottom:12px; font-size:20px; }
+.wrapped-awards ul { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr)); gap:10px; list-style:none; }
+.wrapped-awards li { display:grid; grid-template-columns:64px minmax(0,1fr) auto; align-items:center; gap:14px; padding:14px 18px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); }
+.wrapped-awards li.is-mine { border-color:var(--accent); background:var(--accent-bg); }
+.wrapped-winners { display:flex; }
+.wrapped-winners .team-initials { width:52px; height:52px; flex-basis:52px; font-size:16px; }
+.wrapped-winners .team-initials:not(:only-child) { width:34px; height:34px; flex-basis:34px; font-size:11px; }
+.wrapped-winners .team-initials + .team-initials { margin-left:-19px; box-shadow:0 0 0 2px var(--bg-card); }
+.wrapped-award-title { font-size:12px; font-weight:600; color:var(--text-muted); }
 .wrapped-award-team { min-width:0; display:grid; gap:2px; overflow-wrap:anywhere; }
 .wrapped-award-team small { font-size:12px; color:var(--text-muted); }
-.wrapped-award-value { font-size:17px; font-weight:800; font-variant-numeric:tabular-nums; text-align:right; }
+.wrapped-award-value { font-size:22px; font-weight:800; font-variant-numeric:tabular-nums; text-align:right; }
 @media (max-width:600px) {
   .wrapped-hero { padding:18px 14px; }
   .wrapped-hero-stats { gap:12px 24px; }
   .wrapped-hero-stats dd { font-size:22px; }
   .wrapped-weeks { gap:3px; }
-  .wrapped-facts { grid-template-columns:minmax(0,1fr); }
-  .wrapped-awards li { grid-template-columns:minmax(0,1fr) auto; padding:12px 8px; }
-  .wrapped-award-title { grid-column:1 / -1; }
+  .wrapped-facts.is-who > div { flex-basis:calc(50% - 6px); padding:14px 10px; }
+  .wrapped-facts.is-who strong { font-size:17px; }
+  .wrapped-facts.is-who .wrapped-player, .wrapped-facts.is-who .team-initials { width:76px; height:76px; }
+  .wrapped-facts.is-count > div { flex-basis:calc(50% - 6px); padding:14px; }
+  .wrapped-awards li { grid-template-columns:58px minmax(0,1fr) auto; gap:10px; padding:12px; }
+  .wrapped-award-value { font-size:17px; }
 }
 
 /* Backfield cards. Slot colors are checked for color-blind separation on --bg-card. */

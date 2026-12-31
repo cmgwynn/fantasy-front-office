@@ -67,3 +67,30 @@ test("champion requires a decided final, and tied leaders share an award", () =>
   assert.equal(awardOf(tied, "closest"), undefined);
   assert.equal(awardOf(tied, "blowout"), undefined);
 });
+
+test("wrapped shows faces: player photos with NFL logos, team pictures, and initials when a picture is missing", () => {
+  const nodes = { wrappedResults: { innerHTML: "", setAttribute() {} }, wrappedStatus: { textContent: "" }, teamSelect: { value: "0" } };
+  const managers = [{ rosterId: 1, teamName: "Mine (me)", ownerAvatar: "https://img/me" }, { rosterId: 2, teamName: "Other <Team> (you)", ownerAvatar: "" }];
+  const ui = {
+    window: {}, console, document: { getElementById: id => nodes[id] || null, querySelectorAll: () => [] },
+    state: { activeLeague: { name: "L", season: 2026, provider: "sleeper", rosterPositions: base.slots }, managers,
+      players: { r1: { id: "r1", name: "Run Back", position: "RB", team: "SEA" }, q1: { id: "q1", name: "Q One", position: "QB", team: "KC" }, x1: { id: "x1", name: "X One", position: "QB", team: "KC" } } },
+    leagueRecordsCache: new Map([["k", { games: base.games, errors: [] }]]), sleeperWeekRows: new Map([["k", base.lineups]]),
+    getLeagueRecordsKey: () => "k", assignLineupPlayersToSlots: assign, ordinalSuffix: n => `${n}th`,
+    draftEscapeHtml: value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"),
+    avatarUrl: player => `photo:${player.id}`, teamLogoUrl: team => `logo:${team}`
+  };
+  vm.createContext(ui);
+  const helpers = app.slice(app.indexOf("function splitTeamLabel"), app.indexOf("function renderTeamAvatarHTML")) + app.slice(app.indexOf("function renderTeamAvatarHTML")).split("\n}\n")[0] + "\n}\n";
+  vm.runInContext(`${helpers}\n${read("league-records.js")}\nvar FFORecords = window.FFORecords;\n${read("season-wrapped.js")}`, ui);
+  ui.window.FFOWrapped.render();
+  const html = nodes.wrappedResults.innerHTML;
+  assert.match(html, /photo:r1/);
+  assert.match(html, /logo:SEA/);
+  assert.match(html, /https:\/\/img\/me/);
+  assert.match(html, /<span class="team-initials" aria-hidden="true">O&lt;<\/span>/);
+  assert.doesNotMatch(html, /<Team>/);
+  const rows = ui.window.FFOWrapped.teamSpec().rows;
+  assert.equal(rows[0].image, "photo:r1");
+  assert.ok(rows.every(row => row.image || row.initials), "Every shared row needs a picture or initials.");
+});
