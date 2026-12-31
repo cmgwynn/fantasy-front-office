@@ -429,3 +429,13 @@ test("a provider outage pauses automatic retries, and opening Gameday tries agai
   await gameday.ensureData();
   assert.equal(gameday.freshness.error, "");
 });
+
+test("league cards pair both lineups in one row per slot and mark the better projection", async () => {
+  const { gameday } = await load({ projections: { a: { pts_ppr: 18 }, b: { pts_ppr: 9 } }, rules: { rec: 1 } });
+  const html = gameday.renderGamedayHtml(gameday.data);
+  const rows = html.match(/<li class="gd-duel-row"[\s\S]*?<\/li>/g);
+  assert.equal(rows.length, 1);
+  assert.match(rows[0], /is-me[\s\S]*Starter &lt;A&gt;[\s\S]*gd-duel-slot[\s\S]*is-opp[\s\S]*Starter B/);
+  assert.equal((rows[0].match(/is-ahead/g) || []).length, 1);
+  assert.doesNotMatch(html, /class="gd-opp"/);
+});
