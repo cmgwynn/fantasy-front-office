@@ -374,12 +374,12 @@
       subtitle: `Top ${cut} make the playoffs`,
       rows: standings.current.map((m, index) => {
         const info = standings.info.get(m.rosterId) || {};
-        const pct = Number.isFinite(info.playoffPct) ? info.playoffPct : Number.isFinite(m.playoffPct) ? m.playoffPct : null;
+        const playoff = playoffStanding(m, info.playoffPct);
         const [team, owner] = teamParts(m);
         return {
           rank: index + 1, rankTone: index < cut ? "accent" : null, image: m.ownerAvatar, title: team,
           subtitle: `${owner ? `${owner} · ` : ""}PF ${fmt1(m.pf)}`, value: record(m),
-          valueSub: pct === null ? "" : `${Math.round(pct)}% playoffs`, highlight: m === mine, cutAfter: index === cut - 1 && index < standings.current.length - 1
+          valueSub: playoff.text === "--" ? "" : playoff.over ? playoff.text : `${playoff.text} playoffs`, highlight: m === mine, cutAfter: index === cut - 1 && index < standings.current.length - 1
         };
       })
     };
@@ -410,6 +410,17 @@
     const standings = getPlayoffStandings();
     const cut = getResolvedPlayoffTeamCount();
     const mine = selectedManager();
+    if (window.FFOPlayoffResults?.seasonOver()) {
+      return {
+        eyebrow: `${leagueLabel()} · Week ${state.week}`,
+        title: "Playoff Results",
+        subtitle: "Who is still playing, and how everyone finished",
+        rows: standings.current.map((m, seed) => ({ m, seed, playoff: playoffStanding(m) })).sort((a, b) => b.playoff.sort - a.playoff.sort || a.seed - b.seed).map(({ m, playoff }, index) => ({
+          rank: index + 1, rankTone: ["alive", "champion"].includes(playoff.state) ? "accent" : null, image: m.ownerAvatar, title: teamParts(m)[0],
+          subtitle: record(m), value: playoff.text, highlight: m === mine
+        }))
+      };
+    }
     const oddsOrder = standings.projected.map((m, seed) => {
       const info = standings.info.get(m.rosterId) || {};
       const pct = Number.isFinite(info.playoffPct) ? info.playoffPct : Number.isFinite(m.playoffPct) ? m.playoffPct : 0;

@@ -301,6 +301,13 @@ canvas.chart-canvas { width:100%; height:300px; background:var(--bg-card); borde
 .bracket-slot { width:100%; text-align:left; font:inherit; color:var(--text-main); background:#1D2320; border:1px solid var(--border); border-radius:8px; padding:6px 8px; display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; transition:0.15s; min-width:0; }
 .bracket-slot:hover { border-color:var(--accent); background:#252C29; }
 .bracket-slot.winner { border-color:var(--good); background:rgba(48,209,88,0.11); }
+[data-playoff-view][hidden], .playoff-picture-controls[hidden] { display:none; }
+.bracket-slot.is-result { cursor:default; }
+.bracket-slot.is-result:not(.winner):hover { border-color:var(--border); background:#1D2320; }
+.bracket-slot.is-out .bracket-team strong, .bracket-slot.is-out .bracket-score strong { color:var(--text-muted); font-weight:600; }
+.playoff-result { white-space:nowrap; }
+.playoff-result.is-alive, .playoff-result.is-champion { color:var(--good); font-weight:700; }
+.playoff-result.is-missed { color:var(--text-muted); }
 .bracket-slot.mine { box-shadow:inset 3px 0 0 var(--accent); }
 .bracket-slot.bye-slot { cursor:default; border:1px dashed rgba(10,132,255,0.45); background:rgba(10,132,255,0.08); }
 .bracket-slot .team-initials, .standings-team .team-initials, .champ-callout .team-initials, .tendency-card .team-initials { width:30px; height:30px; flex:0 0 30px; display:grid; place-items:center; border-radius:9px; background:var(--accent-bg); color:var(--accent); font-size:11px; font-weight:800; overflow:hidden; }
@@ -1102,6 +1109,9 @@ button:disabled { cursor:not-allowed; opacity:0.45; }
   #retryDataBtn { flex:0 0 auto; }
   .table-wrap { max-width:100%; }
   .trade-grid, .bracket-grid, .bracket-grid.two-col, .bracket-grid.cols-2 { grid-template-columns:minmax(0,1fr); }
+  .bracket-grid.is-results { display:flex; flex-direction:column-reverse; }
+  #playoffStandingsTable.is-results th:nth-child(4), #playoffStandingsTable.is-results td:nth-child(4) { display:none; }
+  #playoffStandingsTable.is-results td:last-child { white-space:normal; }
 }
 
 @media (max-width:960px) and (orientation:landscape) and (max-height:500px) {
