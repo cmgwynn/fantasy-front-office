@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20261231-gameday-duel-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20261231-short-menu-2&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       const results = [];
@@ -147,13 +147,11 @@
         const savedTabId = document.querySelector(".nav-btn.active")?.dataset.tab || "tab-roster";
         activateTab("tab-power");
         const powerNav = document.querySelector('.nav-btn[data-tab="tab-power"]');
-        check("Active section is exposed to assistive technology", powerNav?.getAttribute("aria-current") === "page" && document.getElementById("mobileTabSelect").value === "tab-power");
-        check("Sidebar opens the active tool's group and keeps only one group expanded",
-          powerNav.closest(".nav-group").open && document.querySelectorAll(".sidebar .nav-group[open]").length === 1 &&
-          powerNav.closest(".nav-group").querySelector(".nav-current").textContent === "Power Rankings");
-        const groupBeforeInvalidTab = document.querySelector(".nav-group[open]");
+        check("Active section is exposed to assistive technology", powerNav?.getAttribute("aria-current") === "page" && document.getElementById("mobileTabSelect").value === "tab-standings");
+        check("The menu marks the entry that holds the open tool",
+          document.querySelector(".nav-btn.has-active-view")?.dataset.tab === "tab-standings");
         check("Unknown tab activation preserves the current section", activateTab("tab-missing") === null &&
-          document.querySelector(".tab-page.active").id === "tab-power" && groupBeforeInvalidTab.open);
+          document.querySelector(".tab-page.active").id === "tab-power");
         activateTab(savedTabId);
         activateTab("tab-inbox");
         const connectLink = document.querySelector("#gmBriefing [data-open-connections]");
@@ -171,15 +169,12 @@
           document.activeElement.getAttribute("tabindex") === "-1");
         activateTab("tab-inbox");
         const navMobile = document.getElementById("mobileTabSelect");
-        navMobile.value = "tab-power";
+        navMobile.value = "tab-standings";
         navMobile.dispatchEvent(new Event("change"));
         check("Mobile selection uses the same activation path as desktop shortcuts",
-          document.getElementById("tab-power").classList.contains("active") &&
-          document.querySelector('.nav-btn[data-tab="tab-power"]').getAttribute("aria-current") === "page");
+          document.getElementById("tab-standings").classList.contains("active") &&
+          document.querySelector('.nav-btn[data-tab="tab-standings"]').getAttribute("aria-current") === "page");
         activateTab(savedTabId);
-        check("Inbox is a direct destination and closes unrelated navigation groups",
-          !document.querySelector('.nav-btn[data-tab="tab-inbox"]').closest("details") &&
-          document.querySelectorAll(".sidebar .nav-group[open]").length === 0);
         activateTab("tab-draft");
         check("Draft is a direct destination with synchronized mobile navigation",
           !document.querySelector('.nav-btn[data-tab="tab-draft"]').closest("details") &&
@@ -1460,7 +1455,7 @@
         check("Comparison links select both players and synchronize navigation",
           document.getElementById("comparePlayerA").value === "fixture_drop_wr" &&
           document.getElementById("comparePlayerB").value === "fixture_claim_rb" &&
-          document.getElementById("mobileTabSelect").value === "tab-compare");
+          document.getElementById("mobileTabSelect").value === "tab-cards");
         check("Comparison displays signed metric delta and scoring provenance",
           document.querySelector(".comparison-table tbody tr td:last-child")?.textContent === "+10.0" &&
           document.getElementById("compareResults").textContent.includes("Reception scoring: 1"));
@@ -1684,8 +1679,8 @@
         {
           const gdApi = window.FFOGameday;
           const gdNav = document.querySelector('.sidebar-groups > [data-tab="tab-intel"]');
-          check("Gameday replaces Across My Leagues as a top-level tab right after GM Inbox",
-            gdNav?.textContent.trim() === "Gameday" && gdNav.previousElementSibling?.dataset.tab === "tab-inbox" &&
+          check("Gameday is a top-level tab in the menu after My Roster",
+            gdNav?.textContent.trim() === "Gameday" && [...document.querySelectorAll(".sidebar-groups > .nav-direct")].indexOf(gdNav) === 1 &&
             document.querySelector('#mobileTabSelect option[value="tab-intel"]')?.textContent === "Gameday" &&
             document.querySelector("#tab-intel h2")?.textContent === "Gameday" && !document.body.innerHTML.includes("Across My Leagues</button>"));
           const storageBefore = localStorage.getItem(gdApi.STORE_KEY);
@@ -2313,7 +2308,7 @@
             document.querySelector('[data-matchup-compare="fixture_claim_rb"]'));
           check("Weekly Matchups has its own Players navigation destination, separate from analytics",
             document.getElementById("weeklyMatchupResults").closest(".tab-page").id === "tab-weekly-matchups" &&
-            document.querySelector('[data-tab="tab-weekly-matchups"]').closest(".nav-group").textContent.includes("Players"));
+            getToolFamily("tab-weekly-matchups").label === "Players");
           const matchupRow = document.querySelector('[data-matchup-player="fixture_claim_rb"]');
           check("Weekly matchups show player photos, opponent logos and labeled rating colors",
             matchupRow.querySelector(".matchup-photo img").getAttribute("src") === avatarUrl(state.players.fixture_claim_rb) &&

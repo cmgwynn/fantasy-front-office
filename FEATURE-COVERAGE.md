@@ -17,8 +17,8 @@ HTML page reusing older cached scripts or styles.
 Update `release.json` to the same version. Open tabs check it without caching
 and offer a user-controlled reload; they never interrupt a plan with an automatic reload.
 Fresh visits start on Connect leagues unless a previous league workspace resumes.
-GM Inbox and Draft Room are direct destinations. Multi-tool groups organize
-My Team, League, Players, and Extras. Labels describe the job each view performs; in-view notes explain
+The menu has eight entries, with My Roster first. My Roster, Moves, Players and
+League hold several views, opened from the switch at the top of the page. Labels describe the job each view performs; in-view notes explain
 where outputs are estimates, local plans, or dependent on provider data.
 Loading a provider league is separate from loading the UI; a provider
 authorization failure does not mean the release is missing. Connect or import
@@ -648,16 +648,13 @@ keeps status, data details and sharing on one line.
 
 ### Compact sidebar
 
-The desktop sidebar uses four native accordion groups: **My Team**, **League**,
-**Players**, and **Extras**. GM Inbox and Draft Room are direct buttons, never
-single-item disclosure groups. Only the active tool's group is expanded;
-selecting a direct destination closes the groups.
-Selecting a tool through a shortcut also opens its group and synchronizes the
-mobile picker and `aria-current`. Collapsing the current group leaves the
-selected tool's name visible in its summary. Native summaries support keyboard
-Enter/Space, with visible focus indicators and reduced-motion support.
+The sidebar and the phone menu list the same eight entries: **My Roster**,
+**Gameday**, **Moves**, **Players**, **League**, **Season Wrapped**, **Draft Room**
+and **Connect leagues**. `TOOL_FAMILIES` in `app.js` lists the views inside an entry.
+Those views keep a hidden sidebar button, so shortcuts and saved tabs still open them,
+and the menu marks the entry that holds the open view.
 The sidebar uses system fonts, rounded inset selection, restrained shared accents,
-original line icons, aligned direct-destination icons, and 48px group targets.
+original line icons and 48px targets.
 The selected destination uses the app's accent with an inset marker, not a
 second competing accent color. At widths up to 960px, a sticky native
 44px picker with the same four option groups and direct Inbox/Draft options replaces the sidebar list.
@@ -758,7 +755,7 @@ The Workspace & Backups tab and its manual save, download, and restore controls
 have been removed. Automatic league/roster/week/view retention and local draft,
 FAAB, Inbox, newsletter, and watchlist saves remain. Existing stored snapshots
 are retained for compatibility, including a manual snapshot made before the
-tab was removed. Old saved selections targeting the removed tab open GM Inbox.
+tab was removed. Old saved selections targeting the removed tab open My Roster.
 Errors and non-live data are still identified in the snapshot banner.
 Reconnect or re-import to update a snapshot. Storage remains device-local,
 not cross-device account sync; browser eviction or clearing can remove it.

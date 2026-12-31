@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-gameday-duel-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-short-menu-2" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -67,82 +67,44 @@
   <nav class="sidebar" aria-label="Main navigation">
     <div class="sidebar-heading"><span>Front Office</span><small>Your league, organized.</small></div>
     <div class="phone-tabs">
-      <button type="button" class="phone-tab" data-phone-tab="tab-inbox"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z"/></svg>Inbox</button>
-      <button type="button" class="phone-tab" data-phone-tab="tab-intel"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m5 10V5m6 14v-8m5 8V7"/></svg>Gameday</button>
-      <button type="button" class="phone-tab" data-phone-tab="tab-opt"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Lineup</button>
-      <button type="button" class="phone-tab" data-phone-tab="tab-waiver"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Pickups</button>
-      <span class="phone-tab phone-tab-all" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>All tools</span>
+      <button type="button" class="phone-tab" data-phone-tab="tab-roster"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v16H5Z M9 3h6v4H9Z M9 11h6 M9 15h6"/></svg>My Roster</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-intel"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Gameday</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-waiver"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4 M20 16H6l4 4"/></svg>Moves</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-cards"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg>Players</button>
+      <span class="phone-tab phone-tab-all" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Menu</span>
     </div>
     <label class="mobile-nav-label" for="mobileTabSelect">VIEW</label>
     <select id="mobileTabSelect" class="mobile-nav-select" aria-label="Navigate to section">
-      <option value="tab-inbox">GM Inbox</option>
-      <option value="tab-intel">Gameday</option>
-      <option value="tab-wrapped">Season Wrapped</option>
-      <optgroup label="My Team">
       <option value="tab-roster">My Roster</option>
-      <option value="tab-opt">Lineup Optimizer</option>
-      <option value="tab-planner">Schedule &amp; Coverage</option>
-      <option value="tab-waiver">Waiver Planner</option>
-      <option value="tab-trade">Trade Analyzer</option>
-      </optgroup>
-      <optgroup label="League">
-      <option value="tab-standings">Standings</option>
-      <option value="tab-matchup">Matchup Simulator</option>
-      <option value="tab-bracket">Playoff Scenarios</option>
-      <option value="tab-records">League History</option>
-      </optgroup>
-      <optgroup label="Players">
-      <option value="tab-analytics">Player Analytics</option>
-      <option value="tab-cards">Player Cards</option>
-      <option value="tab-compare">Start/Sit &amp; Matchups</option>
-      </optgroup>
+      <option value="tab-intel">Gameday</option>
+      <option value="tab-waiver">Moves</option>
+      <option value="tab-cards">Players</option>
+      <option value="tab-standings">League</option>
+      <option value="tab-wrapped">Season Wrapped</option>
       <option value="tab-draft">Draft Room</option>
-      <optgroup label="Extras">
-      <option value="tab-power">Power &amp; Grades</option>
-      </optgroup>
       <option value="tab-connect" selected>Connect leagues</option>
     </select>
     <div class="sidebar-groups">
-      <button class="nav-btn nav-direct" data-tab="tab-inbox"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4Z M4 13h5l2 3h2l2-3h5"/></svg><span>GM Inbox</span></button>
+      <button class="nav-btn nav-direct" data-tab="tab-roster"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v16H5Z M9 3h6v4H9Z M9 11h6 M9 15h6"/></svg><span>My Roster</span></button>
+      <button class="nav-btn" hidden data-tab="tab-opt">Lineup Optimizer</button>
+      <button class="nav-btn" hidden data-tab="tab-planner">Schedule &amp; Coverage</button>
+      <button class="nav-btn" hidden data-tab="tab-inbox">GM Inbox</button>
       <button class="nav-btn nav-direct" data-tab="tab-intel"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Gameday</span></button>
+      <button class="nav-btn nav-direct" data-tab="tab-waiver"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14l-4-4 M20 16H6l4 4"/></svg><span>Moves</span></button>
+      <button class="nav-btn" hidden data-tab="tab-trade">Trade Analyzer</button>
+      <button class="nav-btn nav-direct" data-tab="tab-cards"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><span>Players</span></button>
+      <button class="nav-btn" hidden data-tab="tab-compare">Compare Players</button>
+      <button class="nav-btn" hidden data-tab="tab-weekly-matchups">Weekly Matchups</button>
+      <button class="nav-btn" hidden data-tab="tab-sos">Strength of Schedule</button>
+      <button class="nav-btn" hidden data-tab="tab-analytics">Player Analytics</button>
+      <button class="nav-btn nav-direct" data-tab="tab-standings"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v9a4 4 0 0 1-8 0Z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 16v5 M8 21h8"/></svg><span>League</span></button>
+      <button class="nav-btn" hidden data-tab="tab-matchup">Matchup Simulator</button>
+      <button class="nav-btn" hidden data-tab="tab-bracket">Playoff Scenarios</button>
+      <button class="nav-btn" hidden data-tab="tab-power">Power Rankings</button>
+      <button class="nav-btn" hidden data-tab="tab-grades">Team Grade</button>
+      <button class="nav-btn" hidden data-tab="tab-records">League History</button>
       <button class="nav-btn nav-direct" data-tab="tab-wrapped"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4Z M3 6h18v4H3Z M12 6v14 M12 6c-5 0-5-4-2.500-4S12 6 12 6s0-4 2.500-4S17 6 12 6"/></svg><span>Season Wrapped</span></button>
-      <details class="nav-group" name="sidebar-section">
-        <summary><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v16H5Z M9 3h6v4H9Z M9 11h6 M9 15h6"/></svg><span>My Team<small class="nav-current"></small></span><span class="nav-chevron" aria-hidden="true"></span></summary>
-        <div class="nav-group-items">
-          <button class="nav-btn" data-tab="tab-roster">My Roster</button>
-          <button class="nav-btn" data-tab="tab-opt">Lineup Optimizer</button>
-          <button class="nav-btn" data-tab="tab-planner">Schedule &amp; Coverage</button>
-          <button class="nav-btn" data-tab="tab-waiver">Waiver Planner</button>
-          <button class="nav-btn" data-tab="tab-trade">Trade Analyzer</button>
-        </div>
-      </details>
-      <details class="nav-group" name="sidebar-section">
-        <summary><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v9a4 4 0 0 1-8 0Z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 16v5 M8 21h8"/></svg><span>League<small class="nav-current"></small></span><span class="nav-chevron" aria-hidden="true"></span></summary>
-        <div class="nav-group-items">
-          <button class="nav-btn" data-tab="tab-standings">Standings</button>
-          <button class="nav-btn" data-tab="tab-matchup">Matchup Simulator</button>
-          <button class="nav-btn" data-tab="tab-bracket">Playoff Scenarios</button>
-          <button class="nav-btn" data-tab="tab-records">League History</button>
-        </div>
-      </details>
-      <details class="nav-group" name="sidebar-section">
-        <summary><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></svg><span>Players<small class="nav-current"></small></span><span class="nav-chevron" aria-hidden="true"></span></summary>
-        <div class="nav-group-items">
-          <button class="nav-btn" data-tab="tab-analytics">Player Analytics</button>
-          <button class="nav-btn" hidden data-tab="tab-weekly-matchups">Weekly Matchups</button>
-          <button class="nav-btn" data-tab="tab-cards">Player Cards</button>
-          <button class="nav-btn" data-tab="tab-compare">Start/Sit &amp; Matchups</button>
-          <button class="nav-btn" hidden data-tab="tab-sos">Strength of Schedule</button>
-        </div>
-      </details>
       <button class="nav-btn nav-direct" data-tab="tab-draft"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L21 7l-4-4L4 16Z M14 6l4 4"/></svg><span>Draft Room</span></button>
-      <details class="nav-group" name="sidebar-section">
-        <summary><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5Z M9 9h6 M9 13h6"/></svg><span>Extras<small class="nav-current"></small></span><span class="nav-chevron" aria-hidden="true"></span></summary>
-        <div class="nav-group-items">
-          <button class="nav-btn" hidden data-tab="tab-grades">Team Grade</button>
-          <button class="nav-btn" data-tab="tab-power">Power &amp; Grades</button>
-        </div>
-      </details>
       <button class="nav-btn active nav-direct" data-tab="tab-connect" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg><span>Connect leagues</span></button>
     </div>
   </nav>
@@ -226,6 +188,7 @@
     <div id="tab-roster" class="tab-page">
       <div class="tool-intro"><h2>My Roster</h2></div>
       <section id="rosterSummary" class="roster-summary" aria-label="Team summary"></section>
+      <section id="rosterLineup" class="roster-waivers" aria-label="Start or sit" hidden></section>
       <div id="rosterBoard" class="roster-board"><p class="comparison-note">Connect a league to see your roster.</p></div>
       <section id="rosterWaivers" class="roster-waivers" aria-label="Waiver suggestions" hidden></section>
       <p id="rosterHighlights" class="roster-highlights" hidden></p>
@@ -1245,6 +1208,7 @@
       <p class="comparison-note" data-cards-for="WR TE TEAM">Matchup ranks are separate for wide receivers and tight ends, because many defenses are good against one and not the other. They are not adjusted for schedule.</p>
       <p class="comparison-note">Data: <a href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noopener">nflverse</a>, licensed <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, summarized by Fantasy Front Office. Forecasts: <a href="https://www.weather.gov/" target="_blank" rel="noopener">National Weather Service</a>. Projections and injury status: Sleeper or your league provider.</p>
     </div>
+    <div data-note-for="tab-roster"><p class="comparison-note"><strong>Start or sit.</strong> Changes come from the same projected-best lineup as Lineup Optimizer, using your league's scoring. How sure to be depends on the gap in projected points. In Weeks 1 to 16 of 2026, among players at the same position, the higher projection scored more 52% of the time with a gap under 1 point (coin flip, so no change is suggested), 58% at 1 to 3 (close call), 65% at 3 to 5 (good call) and 75% at 5 or more (clear call). A player listed Questionable counts as one point worse. The backup for a Questionable starter is someone whose game has not started by then. Betting lines, matchups and bad weeks are shown as background and never change a call. Bad weeks are finishes outside the top 24 at quarterback and tight end, or the top 48 at running back and receiver.</p></div>
     <div data-note-for="tab-roster"><p class="comparison-note"><strong>Waiver suggestions.</strong> During the season, a move has to help over all the weeks left, using Sleeper's weekly projections and your league's scoring. Your best players and anyone on bye are never a drop, except kickers and defenses, and nobody worth more than the players on waivers is dropped for a short-term gain. In a redraft league's playoffs, this week counts most. Leagues that keep players protect long-term value all year. There, a long-term pickup needs a steady or growing role, a position you are not already set at, and a drop you can spare: a kicker or defense no better than waivers goes first, and rookies, players with a real role and useful playoff backups stay. Trade value is the Trade Analyzer's scale, where stars are about 6,000 or more. A close call means the two players project within 3 points.</p></div>
     <div data-note-for="tab-waiver"><p class="comparison-note"><strong>Waiver suggestions.</strong> During the season, a move has to help over all the weeks left, using Sleeper's weekly projections and your league's scoring. Your best players and anyone on bye are never a drop, except kickers and defenses, and nobody worth more than the players on waivers is dropped for a short-term gain. In a redraft league's playoffs, this week counts most. Leagues that keep players protect long-term value all year. There, a long-term pickup needs a steady or growing role, a position you are not already set at, and a drop you can spare: a kicker or defense no better than waivers goes first, and rookies, players with a real role and useful playoff backups stay. Trade value is the Trade Analyzer's scale, where stars are about 6,000 or more. A close call means the two players project within 3 points.</p></div>
     <div data-note-for="tab-weekly-matchups">
@@ -1256,32 +1220,33 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-gameday-duel-1"></script>
-<script src="monetization-config.js?v=20261231-gameday-duel-1"></script>
-<script src="data-fetch.js?v=20261231-gameday-duel-1"></script>
-<script src="scoring.js?v=20261231-gameday-duel-1"></script>
-<script src="demo-league.js?v=20261231-gameday-duel-1"></script>
-<script src="league-records.js?v=20261231-gameday-duel-1"></script>
-<script src="weekly-recap.js?v=20261231-gameday-duel-1"></script>
-<script src="season-wrapped.js?v=20261231-gameday-duel-1"></script>
-<script src="league-history.js?v=20261231-gameday-duel-1"></script>
-<script src="workspace-backup.js?v=20261231-gameday-duel-1"></script>
-<script src="playoff-simulator.js?v=20261231-gameday-duel-1"></script>
-<script src="weekly-matchups.js?v=20261231-gameday-duel-1"></script>
-<script src="backfield-cards.js?v=20261231-gameday-duel-1"></script>
-<script src="downfield-cards.js?v=20261231-gameday-duel-1"></script>
-<script src="player-ranks.js?v=20261231-gameday-duel-1"></script>
-<script src="analytics-chart.js?v=20261231-gameday-duel-1"></script>
-<script src="share-cards.js?v=20261231-gameday-duel-1"></script>
-<script src="feedback.js?v=20261231-gameday-duel-1"></script>
-<script src="playoff-results.js?v=20261231-gameday-duel-1"></script>
-<script src="playoff-push.js?v=20261231-gameday-duel-1"></script>
-<script src="pickup-planner.js?v=20261231-gameday-duel-1"></script>
-<script src="waiver-day.js?v=20261231-gameday-duel-1"></script>
-<script src="league-schedule.js?v=20261231-gameday-duel-1"></script>
-<script src="usage-metrics.js?v=20261231-gameday-duel-1"></script>
-<script src="app.js?v=20261231-gameday-duel-1"></script>
-<script src="release-updates.js?v=20261231-gameday-duel-1"></script>
-<script src="gameday.js?v=20261231-gameday-duel-1"></script>
+<script src="pwa.js?v=20261231-short-menu-2"></script>
+<script src="monetization-config.js?v=20261231-short-menu-2"></script>
+<script src="data-fetch.js?v=20261231-short-menu-2"></script>
+<script src="scoring.js?v=20261231-short-menu-2"></script>
+<script src="demo-league.js?v=20261231-short-menu-2"></script>
+<script src="league-records.js?v=20261231-short-menu-2"></script>
+<script src="weekly-recap.js?v=20261231-short-menu-2"></script>
+<script src="season-wrapped.js?v=20261231-short-menu-2"></script>
+<script src="league-history.js?v=20261231-short-menu-2"></script>
+<script src="workspace-backup.js?v=20261231-short-menu-2"></script>
+<script src="playoff-simulator.js?v=20261231-short-menu-2"></script>
+<script src="weekly-matchups.js?v=20261231-short-menu-2"></script>
+<script src="backfield-cards.js?v=20261231-short-menu-2"></script>
+<script src="downfield-cards.js?v=20261231-short-menu-2"></script>
+<script src="player-ranks.js?v=20261231-short-menu-2"></script>
+<script src="analytics-chart.js?v=20261231-short-menu-2"></script>
+<script src="share-cards.js?v=20261231-short-menu-2"></script>
+<script src="feedback.js?v=20261231-short-menu-2"></script>
+<script src="playoff-results.js?v=20261231-short-menu-2"></script>
+<script src="playoff-push.js?v=20261231-short-menu-2"></script>
+<script src="lineup-calls.js?v=20261231-short-menu-2"></script>
+<script src="pickup-planner.js?v=20261231-short-menu-2"></script>
+<script src="waiver-day.js?v=20261231-short-menu-2"></script>
+<script src="league-schedule.js?v=20261231-short-menu-2"></script>
+<script src="usage-metrics.js?v=20261231-short-menu-2"></script>
+<script src="app.js?v=20261231-short-menu-2"></script>
+<script src="release-updates.js?v=20261231-short-menu-2"></script>
+<script src="gameday.js?v=20261231-short-menu-2"></script>
 </body>
 </html>
