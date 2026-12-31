@@ -76,7 +76,7 @@ test("missing brackets leave titles out instead of guessing a champion", () => {
 
 test("each manager keeps one finish per ranked season", () => {
   const history = build();
-  assert.deepEqual(find(history, "ann").finishes.map(item => [item.season, item.state].join()), ["2025,done", "2026,alive"]);
+  assert.equal(find(history, "ann").finishes.map(item => `${item.season} ${item.state}`).join(), "2025 done,2026 alive");
   assert.equal(find(history, "bob").finishes[0].place, 1);
   assert.equal(history.owners.get("2025:2"), "ann");
 });
