@@ -9,23 +9,29 @@ let connectReturnTab = "";
 // 1. Top-Level Tab & Sub-Tab Switcher
 // Tools that share one menu entry. The first is the entry; the rest open from the switch at the top of the page.
 const TOOL_FAMILIES = [
-  { label: "Start/Sit & Matchups", tools: [["tab-compare", "Start or sit", "Compare Players"], ["tab-weekly-matchups", "Best matchups", "Weekly Matchups"], ["tab-sos", "Schedule ahead", "Strength of Schedule"]] },
-  { label: "Power & Grades", tools: [["tab-power", "Power rankings", "Power Rankings"], ["tab-grades", "Team grade", "Team Grade"]] }
+  { label: "My Roster", tools: [["tab-roster", "This week", "My Roster"], ["tab-opt", "Lineup", "Lineup Optimizer"], ["tab-planner", "Schedule", "Schedule & Coverage"], ["tab-inbox", "GM Inbox", "GM Inbox"]] },
+  { label: "Moves", tools: [["tab-waiver", "Waivers", "Waiver Planner"], ["tab-trade", "Trades", "Trade Analyzer"]] },
+  { label: "Players", tools: [["tab-cards", "Player cards", "Player Cards"], ["tab-compare", "Start or sit", "Compare Players"], ["tab-weekly-matchups", "Best matchups", "Weekly Matchups"], ["tab-sos", "Schedule ahead", "Strength of Schedule"], ["tab-analytics", "Analytics", "Player Analytics"]] },
+  { label: "League", tools: [["tab-standings", "Standings", "Standings"], ["tab-matchup", "Matchup", "Matchup Simulator"], ["tab-bracket", "Playoffs", "Playoff Scenarios"], ["tab-power", "Power", "Power Rankings"], ["tab-grades", "Grades", "Team Grade"], ["tab-records", "History", "League History"]] }
 ];
 // A shared menu entry has its own name, so the open view is named from here.
 const getViewName = button => TOOL_FAMILIES.flatMap(family => family.tools).find(([id]) => id === button?.dataset?.tab)?.[2] || button?.textContent.trim() || "";
 const getToolFamily = tabId => TOOL_FAMILIES.find(family => family.tools.some(([id]) => id === tabId));
+const getMenuEntry = tabId => getToolFamily(tabId)?.tools[0][0] || tabId;
 
 function renderToolFamily(tabId) {
   const host = document.getElementById("toolFamily");
   const family = getToolFamily(tabId);
   document.querySelectorAll(".nav-btn.has-active-view").forEach(button => button.classList.remove("has-active-view"));
   if (!host) return;
-  host.hidden = !family;
+  // Without a league only Player Cards works, so there is nothing to switch to.
+  host.hidden = !family || !state.activeLeague;
   if (!family) return;
   if (family.tools[0][0] !== tabId) document.querySelector(`.nav-btn[data-tab="${family.tools[0][0]}"]`)?.classList.add("has-active-view");
   host.setAttribute("aria-label", family.label);
   host.innerHTML = family.tools.map(([id, label]) => `<button type="button" data-family-tool="${id}" aria-pressed="${id === tabId}">${label}</button>`).join("");
+  const pressed = host.querySelector('[aria-pressed="true"]');
+  host.scrollLeft = pressed.offsetLeft - (host.clientWidth - pressed.offsetWidth) / 2;
 }
 
 document.addEventListener("click", event => {
@@ -65,17 +71,11 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   document.querySelectorAll(".tab-page").forEach(page => page.classList.toggle("active", page.id === tabId));
   updatePageNotes();
   const mobileTabSelect = document.getElementById("mobileTabSelect");
-  if (mobileTabSelect) mobileTabSelect.value = getToolFamily(tabId)?.tools[0][0] || tabId;
+  if (mobileTabSelect) mobileTabSelect.value = getMenuEntry(tabId);
   renderToolFamily(tabId);
   document.querySelectorAll("[data-phone-tab]").forEach(button => {
-    if (button.dataset.phoneTab === tabId) button.setAttribute("aria-current", "page");
+    if (button.dataset.phoneTab === getMenuEntry(tabId)) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
-  });
-  document.querySelectorAll(".sidebar .nav-group").forEach(group => {
-    const activeButton = group.querySelector(".nav-btn.active");
-    group.classList.toggle("has-current", Boolean(activeButton));
-    group.querySelector(".nav-current").textContent = getViewName(activeButton);
-    group.open = Boolean(activeButton);
   });
   const activeButton = document.querySelector(".nav-btn.active");
   targetPage.setAttribute("tabindex", "-1");
@@ -92,7 +92,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
     if (top < offset) window.scrollBy({ top: top - offset, behavior: "instant" });
     if (focus) targetPage.focus({ preventScroll: true });
     if (!mobile && activeButton) {
-      const bounds = sidebar.getBoundingClientRect(), buttonBounds = activeButton.getBoundingClientRect();
+      const bounds = sidebar.getBoundingClientRect(), buttonBounds = document.querySelector(`.nav-btn[data-tab="${getMenuEntry(tabId)}"]`).getBoundingClientRect();
       if (buttonBounds.bottom > bounds.bottom) sidebar.scrollTop += buttonBounds.bottom - bounds.bottom + 12;
       else if (buttonBounds.top < bounds.top) sidebar.scrollTop -= bounds.top - buttonBounds.top + 12;
     }
@@ -942,9 +942,9 @@ function rememberNavChoice(tabId) {
   if (!connectionSyncBusy) return;
   // Leave the saved copy for the loading screen so the click visibly does something.
   showSavedDuringSync(false);
-  document.querySelectorAll(".nav-btn").forEach(button => button.classList.toggle("is-queued", button.dataset.tab === tabId));
+  document.querySelectorAll(".nav-btn").forEach(button => button.classList.toggle("is-queued", button.dataset.tab === getMenuEntry(tabId)));
   const select = document.getElementById("mobileTabSelect");
-  if (select) select.value = getToolFamily(tabId)?.tools[0][0] || tabId;
+  if (select) select.value = getMenuEntry(tabId);
   const note = document.querySelector("#connectionSyncStatus [data-load-next]");
   if (note) note.textContent = `${getToolName(tabId)} opens as soon as your league is ready.`;
 }
@@ -1094,8 +1094,8 @@ function finishConnection() {
   if (returnTab && document.getElementById("tab-connect").classList.contains("active")) {
     document.querySelector(`.sidebar .nav-btn[data-tab="${returnTab}"]`).click();
   } else if (document.getElementById("tab-connect").classList.contains("active") && (!linked || linked === "connect")) {
-    activateTab("tab-inbox");
-    renderGMInbox();
+    activateTab("tab-roster");
+    refreshRosterGames();
   } else applyToolDeepLink();
   const welcome = document.getElementById("connectionWelcome");
   const manager = state.managers[Number(document.getElementById("teamSelect").value) || 0];
@@ -11645,7 +11645,7 @@ function applyWorkspaceSnapshot(backup) {
   add.value = planner.addId;
   document.getElementById("plannerDrop").value = planner.dropId;
   renderRosterPlanner(false);
-  activateTab(document.querySelector(`.nav-btn[data-tab="${backup.ui.tab}"]`) ? backup.ui.tab : "tab-inbox");
+  activateTab(document.querySelector(`.nav-btn[data-tab="${backup.ui.tab}"]`) ? backup.ui.tab : "tab-roster");
   const banner = document.getElementById("workspaceSnapshotBanner");
   banner.textContent = `Saved league / ${new Date(backup.savedAt).toLocaleString()}. This is a snapshot, not live data. Reconnect or re-import to update.`;
   banner.hidden = false;
