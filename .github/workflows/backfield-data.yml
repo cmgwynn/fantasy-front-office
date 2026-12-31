@@ -1,0 +1,28 @@
+name: Update backfield data
+on:
+  workflow_dispatch:
+  schedule:
+    # Mornings after nflverse's overnight rebuild, plus late refreshes for lines before Thursday and Sunday games (UTC).
+    - cron: "30 11 * 1,9-12 *"
+    - cron: "30 22 * 1,9-12 4"
+    - cron: "0 16 * 1,9-12 0"
+permissions:
+  contents: write
+concurrency: backfield-data
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/build-backfields.js
+      - run: node --test tests/backfield-model.test.js tests/backfield-cards.test.js
+      - name: Commit new data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backfields.json
+          git diff --cached --quiet || { git commit -m "Update backfield data" && git push; }

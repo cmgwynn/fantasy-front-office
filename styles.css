@@ -1921,3 +1921,36 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
   .wrapped-awards li { grid-template-columns:minmax(0,1fr) auto; padding:12px 8px; }
   .wrapped-award-title { grid-column:1 / -1; }
 }
+
+/* Backfield cards. Slot colors are checked for color-blind separation on --bg-card. */
+#backfieldResults { display:flex; flex-direction:column; gap:24px; }
+.backfield-game > h3 { font-size:18px; }
+.backfield-game > p { margin:4px 0 12px; color:var(--text-muted); font-size:13px; line-height:1.5; }
+.backfield-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr)); gap:12px; }
+.backfield-card h3 { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:4px 12px; margin:0 0 12px; font-size:16px; }
+.backfield-card h3 small, .backfield-card h4 small { color:var(--text-muted); font-size:12px; font-weight:400; }
+.backfield-card h4 { margin:18px 0 8px; font-size:13px; }
+.backfield-players { display:flex; flex-direction:column; gap:10px; list-style:none; }
+.backfield-players li { display:flex; align-items:center; gap:10px; }
+.backfield-players li > div:not(.backfield-number) { flex:1 1 0; min-width:0; }
+.backfield-players strong { display:block; font-size:14px; overflow-wrap:anywhere; }
+.backfield-players small { display:block; margin-top:2px; color:var(--text-muted); font-size:11px; line-height:1.4; }
+.backfield-players .is-mine > div:nth-child(2) strong { color:var(--accent); }
+.backfield-number { flex:0 0 auto; min-width:52px; text-align:right; }
+.backfield-number strong { font-size:18px; font-variant-numeric:tabular-nums; }
+.backfield-reads { margin:14px 0 0; padding-left:18px; font-size:13px; line-height:1.5; }
+.backfield-reads li + li { margin-top:4px; }
+.backfield-legend { display:flex; flex-wrap:wrap; gap:6px 14px; margin-bottom:10px; font-size:12px; }
+.backfield-legend span { display:inline-flex; align-items:center; gap:6px; }
+.backfield-legend i { width:10px; height:10px; border-radius:3px; }
+.backfield-row { display:grid; grid-template-columns:112px minmax(0,1fr) 78px; align-items:center; gap:10px; min-height:26px; font-size:12px; }
+.backfield-row small { color:var(--text-muted); font-size:11px; font-variant-numeric:tabular-nums; }
+.backfield-bar { display:flex; gap:2px; height:18px; border-radius:4px; overflow:hidden; background:var(--bg-base); }
+.backfield-bar i { flex:1 1 0; min-width:0; overflow:hidden; color:#fff; font-size:11px; font-style:normal; font-weight:700; line-height:18px; text-align:center; font-variant-numeric:tabular-nums; }
+.backfield-row.is-small .backfield-bar { opacity:0.55; }
+.backfield-slot-1 { background:#199e70; } .backfield-slot-2 { background:#3987e5; } .backfield-slot-3 { background:#c98500; } .backfield-slot-0 { background:#5D6B64; }
+.backfield-table { width:100%; border-collapse:collapse; font-size:12px; }
+.backfield-table th, .backfield-table td { padding:6px 4px; border-bottom:1px solid var(--border); text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.backfield-table th:first-child { text-align:left; white-space:normal; font-weight:400; color:var(--text-muted); }
+.backfield-rank { display:inline-block; min-width:36px; margin-left:4px; padding:2px 5px; border-radius:5px; font-size:11px; text-align:center; background:var(--bg-panel); color:var(--text-muted); }
+.backfield-rank.is-good { background:var(--good-bg); color:var(--good); } .backfield-rank.is-bad { background:var(--bad-bg); color:var(--bad); }

@@ -160,6 +160,7 @@ document.addEventListener("click", e => {
       case "tab-waiver": drawWaiverChart(); break;
       case "tab-analytics": drawSingleAnalyticsChart(); break;
       case "tab-weekly-matchups": renderWeeklyMatchups(); ensureWeeklyMatchups(); break;
+      case "tab-backfields": ensureBackfields(); break;
       case "tab-compare":
         renderPlayerComparison();
         ensureWeeklyMatchups();
@@ -927,7 +928,7 @@ var CONTEXT_CONTROLS = {
   "tab-inbox": "team week", "tab-intel": null, "tab-connect": null,
   "tab-roster": "team week", "tab-opt": "team week", "tab-planner": "team", "tab-waiver": "team week", "tab-trade": "team week",
   "tab-standings": "", "tab-matchup": "team week", "tab-bracket": "",
-  "tab-analytics": "week", "tab-weekly-matchups": "team week", "tab-compare": "team week", "tab-sos": "team week",
+  "tab-analytics": "week", "tab-weekly-matchups": "team week", "tab-backfields": "team", "tab-compare": "team week", "tab-sos": "team week",
   "tab-draft": "", "tab-grades": "team week", "tab-power": "", "tab-records": "", "tab-wrapped": "team"
 };
 var INBOX_SCOPE_KEY = "fantasy-front-office:inbox-scope";
@@ -9823,6 +9824,57 @@ function renderWeeklyMatchups() {
   if (unrated && !snapshot && !data?.loading) target.innerHTML += `<p class="comparison-note">${unrated} player${unrated === 1 ? "" : "s"} lack a verified rating and are not ranked.</p>`;
 }
 
+const backfieldState = { data: null, load: null, error: "", loadedAt: 0 };
+
+async function ensureBackfields() {
+  renderBackfields();
+  if (backfieldState.load) return backfieldState.load;
+  if (backfieldState.data && Date.now() - backfieldState.loadedAt < 30 * 60000) return;
+  backfieldState.load = fetchJson(new URL("data/backfields.json", document.baseURI)).then(data => {
+    backfieldState.data = FFOBackfields.validate(data);
+    backfieldState.loadedAt = Date.now();
+    backfieldState.error = "";
+  }).catch(error => {
+    backfieldState.error = error.message;
+  }).finally(() => {
+    backfieldState.load = null;
+    renderBackfields();
+  });
+  renderBackfields();
+  return backfieldState.load;
+}
+
+function renderBackfields() {
+  const target = document.getElementById("backfieldResults");
+  if (!target || !document.getElementById("tab-backfields").classList.contains("active")) return;
+  const { data, load, error } = backfieldState;
+  const status = document.getElementById("backfieldStatus");
+  if (!data) {
+    status.textContent = load ? "Loading backfield data…" : error ? `Backfield data could not be loaded. ${error} Reopen this tool to retry.` : "Backfield data loads when you open this tool.";
+    target.replaceChildren();
+    return;
+  }
+  const filter = document.getElementById("backfieldFilter");
+  if (filter.options.length === 2) Object.keys(data.teams).sort().forEach(code => filter.add(new Option(NFL_TEAM_NAMES[code] || code, code)));
+  document.getElementById("backfieldWeek").textContent = `Week ${data.week}`;
+  document.getElementById("backfieldBacktest").textContent = FFOBackfields.describeBacktest(data.backtest);
+  const league = state.activeLeague;
+  const live = Boolean(league && !league.isDemo && !state.workspaceSnapshot && league.provider !== "yahoo" && Number(league.season) === data.season);
+  const sameWeek = live && Number(state.week) === data.week && !state.dataErrors.projections;
+  const owned = new Set((state.managers[Number(document.getElementById("teamSelect").value || 0)]?.players || []).map(String));
+  const projectionNote = sameWeek ? "" : live ? ` Select week ${data.week} to see projected points.` : " Connect a live league to see projected points in your scoring.";
+  status.textContent = `${FFOBackfields.describeSource(data)}${projectionNote}${error ? ` Refresh failed: ${error}` : ""}`;
+  target.innerHTML = FFOBackfields.render(data, {
+    filter: filter.value, hasLeague: sameWeek,
+    lookup: id => {
+      const player = live ? state.players[id] : null;
+      const projection = sameWeek && player && state.rawProj[id] ? getOptimizerProjection(player) : null;
+      return player ? { team: player.team ? normalizeTeamCode(player.team) : "", injuryStatus: player.injuryStatus, photo: avatarUrl(player), onRoster: owned.has(String(id)),
+        projection: projection?.points ?? null, projectionLabel: projection?.baseline ? projection.label : "proj pts" } : null;
+    }
+  });
+}
+
 function renderStartSitAdvice() {
   const target = document.getElementById("startSitAdvice");
   if (!target) return;
@@ -10008,6 +10060,7 @@ function renderAllViews(teamIdx) {
   renderOptimizerTab(teamIdx); renderWaiversTab();
   renderMatchupSim(); drawSingleAnalyticsChart();
   renderPlayerComparison();
+  renderBackfields();
   renderWeeklyMatchups();
   if (["tab-weekly-matchups", "tab-compare"].includes(document.querySelector(".tab-page.active")?.id)) ensureWeeklyMatchups();
   renderTeamGrades();
@@ -10391,6 +10444,7 @@ function bindControlEvents() {
   document.getElementById("waiverPos")?.addEventListener("change", renderWaiversTab);
   document.getElementById("waiverChartMode")?.addEventListener("change", renderWaiversTab);
   document.getElementById("analyticsPos")?.addEventListener("change", () => { updateAnalyticsDropdownOptions(); drawSingleAnalyticsChart(); });
+  document.getElementById("backfieldFilter")?.addEventListener("change", renderBackfields);
   document.getElementById("weeklyMatchupPosition")?.addEventListener("change", renderWeeklyMatchups);
   document.getElementById("weeklyMatchupScope")?.addEventListener("change", renderWeeklyMatchups);
   document.getElementById("weeklyMatchupProjection")?.addEventListener("change", renderWeeklyMatchups);
@@ -10883,7 +10937,7 @@ async function bootWorkspace() {
 const TOOL_DEEP_LINKS = Object.freeze({
   inbox: "tab-inbox", gameday: "tab-intel", connect: "tab-connect", roster: "tab-roster", lineup: "tab-opt", schedule: "tab-planner",
   waivers: "tab-waiver", trade: "tab-trade", standings: "tab-standings", matchup: "tab-matchup", playoffs: "tab-bracket",
-  players: "tab-analytics", compare: "tab-compare", sos: "tab-sos", draft: "tab-draft", grades: "tab-grades",
+  players: "tab-analytics", compare: "tab-compare", backfields: "tab-backfields", sos: "tab-sos", draft: "tab-draft", grades: "tab-grades",
   power: "tab-power", records: "tab-records", wrapped: "tab-wrapped"
 });
 
