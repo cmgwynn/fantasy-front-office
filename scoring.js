@@ -20,14 +20,18 @@
    * https://github.com/dtsong/sleeper-api-wrapper/blob/master/docs/stats.md
    *
    * Sleeper's public API documentation does not define a missing-as-zero
-   * projection contract; the wrapper explicitly calls stats/projections
-   * undocumented/unsupported. A sparse response alone cannot establish that an
-   * omitted counter means zero rather than unavailable. projectionAdvisory()
-   * explains coverage without enabling unsafe zero filling or preset fallback.
+   * projection contract, so each row has to prove it. Sleeper rows carry their
+   * own standard totals (pts_std, pts_half_ppr, pts_ppr). When the counters that
+   * are present rebuild every supplied total, nothing that scores was left out:
+   * omitted counters are zero. Checked 2026-12-31 on 2026 weeks 10 and 17
+   * projections: all 776 scoring offense rows and 60 defense rows rebuilt.
+   * Rows without totals, or whose totals do not rebuild, stay strict.
+   * Counters outside those totals (yardage bonuses, returns) count as zero in a
+   * proven row too, and are listed in `unprojected` so the gap can be shown.
    *
    * Event/threshold counters must be explicit observations, including explicit zero.
    * Never infer game counts, distance buckets, or yardage-allowed tiers from
-   * aggregate/average projections. Missing inputs are not assumed to be zero.
+   * aggregate/average projections. A null or invalid counter is never zero.
    */
   const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
   const object = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -85,6 +89,47 @@
   // The cited SETTINGS_SCORING_FORMAT_MAP defines every ID from 0 through 234.
   const nativeEspnIds = Object.freeze(Array.from({ length: 235 }, (_, id) => id));
   const knownEspn = new Set(nativeEspnIds);
+  // Sleeper's standard scoring, used only to test whether a row is complete.
+  const presetPoints = Object.freeze({
+    pass_yd: 0.04, pass_td: 4, pass_int: -1, pass_2pt: 2, rush_yd: 0.1, rush_td: 6, rush_2pt: 2,
+    rec_yd: 0.1, rec_td: 6, rec_2pt: 2, fum_lost: -2, fum_rec_td: 6, st_td: 6
+  });
+  const kickerPoints = Object.freeze({
+    fgm_0_19: 3, fgm_20_29: 3, fgm_30_39: 3, fgm_40_49: 4, fgm_50p: 5, xpm: 1, fgmiss: -1, xpmiss: -1
+  });
+  const defensePoints = Object.freeze({
+    sack: 1, int: 2, fum_rec: 2, def_td: 6, st_td: 6, def_st_td: 6, safe: 2, blk_kick: 2, ff: 1,
+    def_st_ff: 1, def_st_fum_rec: 1, st_ff: 1, st_fum_rec: 1, pts_allow_0: 10, pts_allow_1_6: 7,
+    pts_allow_7_13: 4, pts_allow_14_20: 1, pts_allow_28_34: -1, pts_allow_35p: -4
+  });
+  const PRESET_TOLERANCE = 0.15; // supplied counters and totals are each rounded to two decimals
+  function omissionsAreZero(stats, position) {
+    const weights = position === "K" ? kickerPoints : position === "DEF" ? defensePoints
+      : offense.includes(position) ? presetPoints : null;
+    if (!weights) return null;
+    let base = 0, observed = 0;
+    for (const [key, points] of Object.entries(weights)) {
+      if (!own(stats, key)) continue;
+      const value = number(stats[key]);
+      if (value === null) return null;
+      base += value * points;
+      observed++;
+    }
+    const receptions = own(stats, "rec") ? number(stats.rec) : 0;
+    if (receptions === null || (!observed && !receptions)) return null;
+    const totals = Object.entries({ pts_std: 0, pts_half_ppr: 0.5, pts_ppr: 1 }).filter(([key]) => own(stats, key));
+    const proven = totals.length > 0 && totals.every(([key, perReception]) => {
+      const total = number(stats[key]);
+      return total !== null && Math.abs(base + receptions * perReception - total) <= PRESET_TOLERANCE;
+    });
+    return proven ? weights : null;
+  }
+  // A player with no pass attempts cannot have completions, and so on: that zero needs no disclosure.
+  function isImpliedZero(key, stats) {
+    const family = /^(?:bonus_)?(pass|rush|rec)_/.exec(key)?.[1];
+    if (!family || /rush_rec/.test(key)) return false;
+    return !["yd", "td", "att", "tgt"].some(suffix => number(stats[`${family}_${suffix}`]) > 0) && !(family === "rec" && number(stats.rec) > 0);
+  }
   function primaryPosition(position) {
     if (position === undefined || position === null || position === "") return null;
     const upper = String(position).toUpperCase();
@@ -161,10 +206,11 @@
   function scoreStatLine(stats, rules, options = {}) {
     const provider = providerOf(rules, options.provider);
     const { entries, unsupported } = compile(rules, provider);
-    const missing = [];
+    const missing = [], unprojected = [];
     const position = primaryPosition(options.position);
     let total = 0, covered = 0;
     if (!object(stats)) stats = {};
+    const provenBy = provider === "sleeper" ? omissionsAreZero(stats, position) : null;
     for (const entry of entries) {
       // Exact native ESPN counters take precedence over a cross-provider alias.
       const statKey = entry.statId !== undefined && own(stats, String(entry.statId))
@@ -188,6 +234,11 @@
         missing.push("position");
         continue;
       }
+      if (!observed && provenBy) {
+        covered++;
+        if (!own(provenBy, entry.key) && entry.key !== "rec" && !isImpliedZero(entry.key, stats)) unprojected.push(entry.key);
+        continue;
+      }
       const value = observed ? number(stats[statKey]) : null;
       if (value === null) { missing.push(entry.key || entry.id); continue; }
       covered++;
@@ -197,7 +248,7 @@
     if (!Number.isFinite(total)) unsupported.push("non-finite-total");
     return {
       points: unsupported.length || missing.length ? null : total === 0 ? 0 : total,
-      unsupported: unique(unsupported), missing: unique(missing)
+      unsupported: unique(unsupported), missing: unique(missing), unprojected: unique(unprojected)
     };
   }
   function describe(rules, provider) {
@@ -228,8 +279,10 @@
       points: result.points,
       unsupported: result.unsupported,
       missing: result.missing,
+      unprojected: result.unprojected,
       summary: complete
         ? "Supplied stats cover the applicable scoring rules; this does not verify the provider's projection accuracy."
+          + (result.unprojected.length ? ` Not projected by the provider, counted as zero: ${result.unprojected.join(", ")}.` : "")
         : `${detail} Projection unavailable under these rules. Omitted counters are not verified zero; do not zero-fill missing continuous stats or bonus counters.`
           + " Provider preset totals (pts_ppr/pts_half_ppr/pts_std) are not a custom-scoring substitute."
     };

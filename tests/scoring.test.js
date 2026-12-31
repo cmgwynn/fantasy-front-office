@@ -292,23 +292,35 @@ test("exported metadata is immutable and distinguishes raw yards from ESPN group
   assert.ok(Object.isFrozen(sandbox.FFOScoring.espnStatKeys));
 });
 
-test("sparse standard Sleeper offense cannot establish omitted passing/turnover stats as zero", () => {
+test("omitted Sleeper counters are zero only when the row's own standard totals prove it", () => {
   const rules = { pass_yd: 0.04, pass_td: 4, pass_int: -2, rush_yd: 0.1,
     rush_td: 6, rec: 1, rec_yd: 0.1, rec_td: 6, fum_lost: -2 };
-  const stats = { rush_yd: 80.5, rush_td: 0.5, rec: 3.2, rec_yd: 25.5, rec_td: 0.2, pts_ppr: 18 };
-  const before = JSON.stringify(stats);
-  const result = score(stats, rules, { provider: "sleeper", position: "RB", providerSparse: true });
-  assert.equal(result.points, null);
-  assert.deepEqual(result.missing, ["pass_yd", "pass_td", "pass_int", "fum_lost"]);
-  const advisory = plain(sandbox.FFOScoring.projectionAdvisory(stats, rules, { provider: "sleeper", position: "RB" }));
-  assert.equal(advisory.supported, true);
-  assert.equal(advisory.complete, false);
-  assert.equal(advisory.points, null);
-  assert.deepEqual(advisory.missing, result.missing);
-  assert.match(advisory.summary, /Omitted counters are not verified zero/);
-  assert.match(advisory.summary, /not a custom-scoring substitute/);
+  const { pts_ppr, ...bare } = { rush_yd: 80.5, rush_td: 0.5, rec: 3.2, rec_yd: 25.5, rec_td: 0.2, pts_ppr: 18 };
+  const options = { provider: "sleeper", position: "RB" };
+  const stats = { ...bare, pts_ppr }, before = JSON.stringify(stats);
+  assert.ok(Math.abs(score(stats, rules, options).points - 18) < 1e-9);
+  assert.deepEqual(plain(score(stats, rules, options)).unprojected, []);
   assert.equal(JSON.stringify(stats), before);
-  assert.ok(score({ ...stats, pass_yd: 0, pass_td: 0, pass_int: 0, fum_lost: 0 }, rules, { position: "RB" }).points > 0);
+  // No total, a total that needs something else, or a broken counter proves nothing.
+  for (const row of [bare, { ...stats, pts_ppr: 20 }, { ...stats, pts_std: 18 }, { ...stats, fum_lost: null }, { ...stats, pts_ppr: null }]) {
+    assert.equal(score(row, rules, options).points, null);
+  }
+  assert.deepEqual(plain(score(bare, rules, options)).missing, ["pass_yd", "pass_td", "pass_int", "fum_lost"]);
+  assert.match(plain(sandbox.FFOScoring.projectionAdvisory(bare, rules, options)).summary, /Omitted counters are not verified zero/);
+  assert.equal(score(stats, rules, { provider: "sleeper" }).points, null, "Position is needed to pick the standard scoring.");
+  assert.equal(score({ pts_ppr: 0 }, rules, options).points, null, "A row with no counters is not a projection.");
+  assert.equal(score(stats, { ...rules, mystery: 3 }, options).points, null);
+});
+
+test("proven Sleeper rows score custom rules and disclose bonuses the provider does not project", () => {
+  const stats = { rush_yd: 80, rush_td: 0.5, rush_att: 16, rec: 3, rec_yd: 25, rec_td: 0.2, pts_std: 14.7, pts_half_ppr: 16.2, pts_ppr: 17.7 };
+  const rules = { rush_yd: 0.1, rush_td: 6, rec: 0.75, rec_yd: 0.1, rec_td: 6, pass_yd: 0.04, bonus_pass_yd_300: 3, bonus_rush_yd_100: 3, bonus_rec_te: 0.5 };
+  const result = plain(score(stats, rules, { provider: "sleeper", position: "RB" }));
+  assert.ok(Math.abs(result.points - 16.95) < 1e-9);
+  assert.deepEqual(result.unprojected, ["bonus_rush_yd_100"]);
+  assert.match(plain(sandbox.FFOScoring.projectionAdvisory(stats, rules, { provider: "sleeper", position: "RB" })).summary, /Not projected by the provider, counted as zero: bonus_rush_yd_100/);
+  assert.equal(score({ fgm: 2, fgm_30_39: 1, fgm_40_49: 1, xpm: 2, pts_std: 9 }, { fgm_30_39: 3, fgm_40_49: 4, fgm_50p: 5, xpm: 1 }, { provider: "sleeper", position: "K" }).points, 9);
+  assert.equal(score({ sack: 3, int: 1, pts_allow: 17, pts_allow_14_20: 1, pts_std: 6 }, { sack: 1, int: 2, pts_allow_0: 10, pts_allow_14_20: 1 }, { provider: "sleeper", position: "DEF" }).points, 6);
 });
 
 test("projection advisory distinguishes rule support from raw-input coverage", () => {
