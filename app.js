@@ -110,6 +110,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-standings") renderStandingsTab();
   if (tabId === "tab-trade" && changed && isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   if (tabId === "tab-trade" && changed) scheduleTradeFinderRender();
+  if (tabId === "tab-roster") renderRosterWaivers();
   if (tabId === "tab-waiver") { window.FFOPickups?.render(); window.FFOWaiverDay?.render(); }
   renderDecisionDataStatus();
   renderContextBar();
@@ -3619,7 +3620,22 @@ function renderRosterTab(idx) {
   const showBye = tm.players.some(id => state.players[id]?.byeWeek >= state.week);
   document.getElementById("rosterBoard").innerHTML = columns.map(column =>
     `<div class="roster-column">${column.map(panel => renderRosterPanel(panel, showBye)).join("")}</div>`).join("");
+  renderRosterWaivers();
 }
+
+// Waiver Planner's moves for your own team, under the roster.
+function renderRosterWaivers() {
+  const host = document.getElementById("rosterWaivers");
+  if (!host || !document.getElementById("tab-roster")?.classList.contains("active")) return;
+  const league = state.activeLeague, manager = state.managers[Number(document.getElementById("teamSelect")?.value || 0)];
+  host.hidden = !manager || !league || league.isDemo || Boolean(state.workspaceSnapshot) || !["sleeper", "espn"].includes(league.provider) ||
+    (Boolean(state.userId) && Boolean(manager.ownerId) && String(manager.ownerId) !== String(state.userId));
+  if (host.hidden) return;
+  const { entry, plan, note } = getCardPickupPlan(manager, Number(state.week));
+  host.innerHTML = plan && !plan.issue ? window.FFOPickups.rosterMovesHtml(entry, plan)
+    : `<div class="rw-head"><h3>Waiver suggestions</h3></div><p class="rw-note" role="status">${draftEscapeHtml(note)}</p>`;
+}
+document.addEventListener("ffo:gameday-data", renderRosterWaivers);
 
 function refreshRosterGames() {
   return refreshGameDaySchedule().then(() => {
@@ -10252,7 +10268,6 @@ const cardFiles = {
 Object.values(cardFiles).forEach(source => Object.assign(source, { data: null, load: null, error: "", loadedAt: 0 }));
 const playerCards = { view: "RB", layout: "CARDS", limit: 24, lookup: () => null, hasLeague: false };
 const cardViewFiles = view => view === "RB" ? ["backfields"] : view === "TEAM" ? ["backfields", "downfield"] : ["downfield"];
-const cardPlanCache = { data: null, entry: null, plan: null };
 let cardLeaguesRequestedAt = 0;
 
 async function ensurePlayerCards(view = playerCards.view) {
@@ -10293,8 +10308,8 @@ function getCardPickupPlan(manager, week) {
   if (Number(gameday.data.week) !== week) return { note: "Add and drop advice covers the current NFL week only." };
   const own = new Set(entry.pickup.me.players), players = manager?.players || [];
   if (players.length !== own.size || players.some(id => !own.has(String(id)))) return { note: "Add and drop advice is for your own team. Select it above, or refresh Waiver Planner if your roster just changed." };
-  if (cardPlanCache.data !== gameday.data || cardPlanCache.entry !== entry) Object.assign(cardPlanCache, { data: gameday.data, entry, plan: window.FFOPickups.planLeague(entry, gameday.data) });
-  return { plan: cardPlanCache.plan, note: cardPlanCache.plan.issue };
+  const plan = window.FFOPickups.planLeague(entry, gameday.data);
+  return { entry, plan, note: plan.issue };
 }
 
 // Projected points left in this league's season, bye weeks counting as zero.

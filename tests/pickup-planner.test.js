@@ -92,3 +92,68 @@ test("a bench swap, an empty slot, a hopeless starter and a questionable one are
   const hurt = roster().map(player => player.id === "def" ? { ...player, injury: "Out" } : player.id === "qb" ? { ...player, injury: "Questionable" } : player);
   assert.deepEqual(nextMoves(plan({ slots, team: team(hurt), pool: [p("x", "K", 1)], rosterLimit: 6 })).map(move => [move.kind, move.player.id]), [["problem", "def"], ["check", "qb"]]);
 });
+
+// Each player can carry the points projected for the weeks after this one.
+const later = (player, future, value) => ({ ...player, future, value });
+const squad = () => [later(p("qb", "QB", 20), [20, 20], 5000), later(p("rb1", "RB", 15), [15, 15], 6000), later(p("rb2", "RB", 9), [9, 9], 3000), later(p("wr1", "WR", 12), [12, 12], 4000), later(p("wr2", "WR", 6), [6, 6], 900), later(p("def", "DEF", 5), [5, 5], 300)];
+
+test("a star on bye or with a low week is never the drop, even when nothing else is", () => {
+  const star = later(p("star", "RB", 0, { bye: true }), [18, 18], 7000);
+  const low = later(p("low", "WR", 1), [14, 14], 6500);
+  const bench = later(p("depth", "WR", 0, { bye: true }), [1, 1], 100);
+  const players = [...squad().filter(player => !["wr2"].includes(player.id)), star, low, bench];
+  for (const options of [{}, { winNow: true }, { longTerm: true }]) {
+    const { moves } = plan({ slots, team: team(players), pool: [later(p("x", "WR", 16), [1, 1], 800)], rosterLimit: 8, ...options });
+    assert.ok(moves.every(move => !["star", "low", "depth"].includes(move.drop?.id)));
+  }
+});
+
+test("a one-week fill-in costs no lasting value in season, and only a redraft playoff changes that", () => {
+  const players = squad().map(player => player.id === "wr2" ? later(player, [6, 6], 2000) : player.id === "def" ? { ...player, proj: 12 } : player);
+  const fill = later(p("fill", "WR", 14), [0, 0], 500);
+  const move = options => plan({ slots, team: team(players), pool: [fill], rosterLimit: 6, ...options }).moves[0];
+  assert.equal(move({}), undefined);
+  assert.equal(move({ longTerm: true }), undefined);
+  assert.equal(move({ winNow: true }).drop.id, "wr2");
+  // The same fill-in is fine in season when waivers hold players as good as the drop.
+  const spares = ["a", "b", "c"].map(id => later(p(id, "WR", 1), [1, 1], 2100));
+  assert.equal(plan({ slots, team: team(players), pool: [fill, ...spares], rosterLimit: 6 }).moves[0].drop.id, "wr2");
+});
+
+test("a pickup for later weeks is a hold with its season gain, not a starter this week", () => {
+  const { moves, after, best } = plan({ slots, team: team(squad()), pool: [later(p("next", "WR", 3), [16, 16], 2500)], rosterLimit: 6 });
+  assert.deepEqual([moves[0].kind, moves[0].add.id, moves[0].drop.id, moves[0].slot], ["hold", "next", "wr2", ""]);
+  assert.equal(Math.round(moves[0].season), 14);
+  assert.equal(after, best);
+});
+
+test("a second kicker or defense never takes a bench spot, but fills in for a bye", () => {
+  const def2 = later(p("def2", "DEF", 9), [9, 9], 400);
+  assert.equal(plan({ slots, team: team(squad()), pool: [def2], rosterLimit: 6 }).moves[0].drop.id, "def");
+  const bye = squad().map(player => player.id === "def" ? later({ ...player, proj: 0, bye: true }, [30, 30], 300) : player.id === "wr2" ? { ...player, value: 0 } : player);
+  const move = plan({ slots, team: team(bye), pool: [def2], rosterLimit: 6 }).moves[0];
+  assert.deepEqual([move.drop.id, move.replaces], ["wr2", null]);
+});
+
+test("leagues that keep players get stashes by long-term value; redraft leagues do not", () => {
+  const pool = [later(p("young", "RB", 2), [], 3500), later(p("x", "K", 1), [], 0)];
+  const stash = plan({ slots, team: team(squad().map(player => ({ ...player, future: [] }))), pool, rosterLimit: 6, longTerm: true }).moves;
+  assert.deepEqual(stash.map(move => [move.kind, move.add.id, move.drop.id, move.gain]), [["stash", "young", "wr2", 0]]);
+  assert.equal(plan({ slots, team: team(squad()), pool, rosterLimit: 6, winNow: true }).moves.length, 0);
+});
+
+test("the quick lineup math matches rebuilding every lineup", () => {
+  let seed = 7;
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const positions = ["QB", "RB", "WR", "TE", "DEF"], shape = ["QB", "RB", "WR", "TE", "FLEX", "SUPER_FLEX", "DEF"];
+  for (let round = 0; round < 40; round++) {
+    const make = (id, position) => p(id, position, 1 + random() * 20);
+    const players = Array.from({ length: 11 }, (_, index) => make(`m${index}`, positions[index % 5]));
+    const pool = Array.from({ length: 8 }, (_, index) => make(`f${index}`, positions[index % 4]));
+    const { singles, best } = plan({ slots: shape, team: { roster: players, starters: [] }, pool, rosterLimit: 11, winNow: true });
+    singles.forEach(({ add, drop, gain }) => {
+      const total = bestLineup(shape, players.filter(player => player !== drop).concat(add)).total;
+      assert.ok(Math.abs(total - best - gain) < 1e-6);
+    });
+  }
+});

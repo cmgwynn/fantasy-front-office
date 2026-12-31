@@ -231,6 +231,14 @@
     };
   }
 
+  // Round type 1 plays the final over two weeks, 2 plays every round over two.
+  function sleeperFinalWeek(settings) {
+    const start = Number(settings?.playoff_week_start), type = Number(settings?.playoff_round_type) || 0;
+    if (!start) return 17;
+    const rounds = Math.max(1, Math.ceil(Math.log2(Number(settings.playoff_teams) || 6)));
+    return Math.min(18, start - 1 + (type === 2 ? rounds * 2 : rounds + (type === 1 ? 1 : 0)));
+  }
+
   function pickupTeam(roster, matchups) {
     const row = (matchups || []).find(item => item.roster_id === roster.roster_id);
     const ids = list => (list || []).map(String);
@@ -272,7 +280,7 @@
           const st = roster.settings || {};
           return { id: roster.roster_id, wins: Number(st.wins) || 0, losses: Number(st.losses) || 0, ties: Number(st.ties) || 0, pf: (Number(st.fpts) || 0) + (Number(st.fpts_decimal) || 0) / 100 };
         }), mine.roster_id, league.settings?.playoff_teams);
-        return { ...base, leagueId: String(league.league_id), me, opp: oppRoster ? side(oppRoster) : null, standing, playoffStart: Number(league.settings?.playoff_week_start) || null,
+        return { ...base, leagueId: String(league.league_id), me, opp: oppRoster ? side(oppRoster) : null, standing, playoffStart: Number(league.settings?.playoff_week_start) || null, finalWeek: sleeperFinalWeek(league.settings),
           pickup: {
             slots, rules, leagueType: Number(league.settings?.type) || 0, points: Object.assign({}, ...(matchups || []).map(row => row.players_points || {})),
             rosterLimit: (league.roster_positions || []).filter(slot => !["IR", "TAXI"].includes(slot)).length || Infinity,
