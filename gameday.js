@@ -631,21 +631,51 @@
     if (!event.detail.allowed && lineupDialog?.open) lineupDialog.close();
   });
 
+  function shortName(player) {
+    const parts = String(player.name || "").trim().split(/\s+/);
+    if (parts.length < 2 || player.empty || /D\/ST$/.test(player.name)) return parts.join(" ");
+    return player.position === "DEF" ? parts[parts.length - 1] : `${parts[0][0]}. ${parts.slice(1).join(" ")}`;
+  }
+
+  // One half of a side-by-side row. The opponent's half is mirrored in CSS so both scores meet at the slot label.
+  function renderDuelCell(player, side, ahead) {
+    if (!player) return `<div class="gd-duel-cell is-${side} is-missing" data-gd-key="${side}-none"><small>No starter</small></div>`;
+    const status = player.gameState === "in" ? " is-live" : player.gameState === "post" ? " is-done" : "";
+    const injury = player.injury ? `<em class="gd-injury" title="${esc(player.injury)}">${esc({ Questionable: "Q", Doubtful: "D", Out: "OUT", Suspended: "SUS" }[player.injury] || player.injury)}</em>` : "";
+    const [opponent, ...when] = String(player.gameLabel || "").split(" · ");
+    const estimated = Boolean(player.projectionBaseline);
+    const label = player.gameState === "post" ? "final" : `${estimated ? "~" : ""}${fmt(player.projFinal)}`;
+    const title = estimated ? `${player.projectionBaseline} est ${fmt(player.projFinal)}. ${player.projectionIssue || ""}`.trim()
+      : player.projFinal === null ? player.projectionIssue || "Projection inputs unavailable" : player.gameState === "post" ? "Final" : "Projected final points";
+    return `<div class="gd-duel-cell is-${side}${status}${player.onField ? " on-field" : ""}${player.redZone ? " red-zone" : ""}" data-gd-key="${side}-${esc(player.key)}">
+      ${player.empty ? '<span class="gd-photo" style="width:28px;height:28px"><b>—</b></span>' : photo(player, 28)}
+      <span class="gd-duel-name"><strong title="${esc(player.name)}"><span class="gd-name-full">${esc(player.name)}</span><span class="gd-name-short" aria-hidden="true">${esc(shortName(player))}</span>${injury}</strong><small><span>${esc([player.team, opponent].filter(Boolean).join(" "))}</span>${when.length ? ` <span>${esc(when.join(" · "))}</span>` : ""}</small></span>
+      <span class="gd-duel-pts${ahead ? " is-ahead" : ""}"><b data-gd-score>${fmt(player.points)}</b><small title="${esc(title)}">${player.gameState === "post" ? "" : '<span class="gd-sr">projected </span>'}${esc(label)}</small></span>
+    </div>`;
+  }
+
+  function renderDuel(league) {
+    const slotLabel = slot => ({ SUPER_FLEX: "SF", REC_FLEX: "RF" })[slot] || slot;
+    const ahead = (a, b) => Boolean(a && b && a.projFinal !== null && b.projFinal !== null && a.projFinal > b.projFinal);
+    return `<ul class="gd-duel" aria-label="Starting lineups side by side">${pairLineupPlayers(league.me.players, league.opp.players).map(({ key, slot, mine, opponent }) =>
+      `<li class="gd-duel-row" data-gd-key="d${esc(key)}">${renderDuelCell(mine, "me", ahead(mine, opponent))}<span class="gd-duel-slot">${esc(slotLabel(slot))}</span>${renderDuelCell(opponent, "opp", ahead(opponent, mine))}</li>`).join("")}</ul>`;
+  }
+
   function renderLeagueCard(league) {
     const providerLabel = { sleeper: "Sleeper", espn: "ESPN", yahoo: "Yahoo" }[league.provider] || league.provider;
     const head = `<header class="gd-card-head"><span class="gd-provider is-${esc(league.provider)}">${esc(providerLabel)}</span><strong title="${esc(league.name)}">${esc(league.name)}</strong>${canManage(league.key) ? `<button type="button" class="gd-manage" data-gameday-manage="${esc(league.key)}">Set lineup</button>` : ""}${league.imported ? '<small class="gd-imported">From file</small>' : `<a class="gd-open" href="${esc(league.url)}" target="_blank" rel="noopener noreferrer" data-gameday-open="${esc(league.url)}">Open</a>`}</header>`;
     if (league.error) return `<article class="gd-card is-error" data-gd-key="${esc(league.key)}">${head}<p class="gd-error">${esc(league.error)}</p></article>`;
     const { me, opp } = league;
     const pct = league.winPct;
-    const sideBlock = (side, mine) => side ? `<div class="gd-side${mine ? " is-me" : ""}">${side.avatar ? `<span class="gd-photo gd-team-photo" style="width:34px;height:34px"><img src="${esc(side.avatar)}" alt="" width="34" height="34" loading="lazy" onerror="this.remove()"><b>${esc(side.name.slice(0, 1))}</b></span>` : `<span class="gd-photo gd-team-photo" style="width:34px;height:34px"><b>${esc(side.name.slice(0, 1))}</b></span>`}<div class="gd-side-name"><button type="button" class="gd-team-lineup" data-gameday-lineup="${esc(league.key)}" data-lineup-side="${mine ? "me" : "opp"}" aria-haspopup="dialog" aria-label="${esc(`View ${side.name} lineup and compare matchup`)}" title="View lineup and compare"><strong>${esc(side.name)}</strong></button><small>${side.playing} live · ${side.toPlay} to play</small></div><div class="gd-side-score"><b data-gd-score>${fmt(side.points)}</b><small>${side.projectionEstimated ? "est" : "proj"} ${fmt(side.projected)}</small></div></div>` : `<div class="gd-side is-empty"><small>No opponent this week</small></div>`;
-    const winBar = pct === null ? "" : `<div class="gd-win" aria-label="Win chance ${Math.round(pct)}%"><div class="gd-win-bar"><span style="width:${pct.toFixed(1)}%"></span></div><small title="Fantasy Front Office's own live model (projections plus remaining game time). It can differ a few points from Sleeper's or ESPN's in-app odds."><b>${Math.round(pct)}%</b> to win <i class="gd-model">FFO model${me.projectionEstimated || opp?.projectionEstimated ? " · baseline estimate" : ""}</i></small></div>`;
+    const sideBlock = (side, mine) => side ? `<div class="gd-side is-${mine ? "me" : "opp"}"><span class="gd-photo gd-team-photo" style="width:34px;height:34px">${side.avatar ? `<img src="${esc(side.avatar)}" alt="" width="34" height="34" loading="lazy" onerror="this.remove()">` : ""}<b>${esc(side.name.slice(0, 1))}</b></span><button type="button" class="gd-team-lineup" data-gameday-lineup="${esc(league.key)}" data-lineup-side="${mine ? "me" : "opp"}" aria-haspopup="dialog" aria-label="${esc(`View ${side.name} lineup and compare matchup`)}" title="${esc(side.name)}"><strong>${esc(side.name)}</strong></button><small class="gd-side-info"><span>${side.projectionEstimated ? "est" : "proj"} ${fmt(side.projected)}</span><span>${side.playing} live · ${side.toPlay} to play</span></small><b class="gd-side-points" data-gd-score>${fmt(side.points)}</b></div>` : `<div class="gd-side is-opp is-empty"><small>No opponent this week</small></div>`;
+    const estimated = me.projectionEstimated || opp?.projectionEstimated;
+    const winBar = pct === null ? "" : `<div class="gd-win" aria-label="Win chance ${Math.round(pct)}%"><small><b>${Math.round(pct)}%</b> to win</small><div class="gd-win-bar"><span style="width:${pct.toFixed(1)}%"></span></div><small><b>${100 - Math.round(pct)}%</b></small></div>`;
     const state = pct === null ? "" : pct >= 60 ? " is-winning" : pct <= 40 ? " is-losing" : " is-close";
     return `<article class="gd-card${state}" data-gd-key="${esc(league.key)}">${head}${renderStanding(league.standing)}${renderTeamPicker(league)}
       <div class="gd-score">${sideBlock(me, true)}${sideBlock(opp, false)}</div>${winBar}
-      <button type="button" class="gd-team-lineup" data-gameday-lineup="${esc(league.key)}" data-lineup-side="me" aria-haspopup="dialog">View matchup rosters</button>
       ${me.projected === null || opp?.projected === null ? `<p class="gd-none">Scoring inputs incomplete${opp ? ": win probability requires projected totals for both teams" : ""}. Actual scores and players remaining are still shown.</p>` : ""}
-      <ul class="gd-players">${me.players.map(renderPlayerRow).join("")}</ul>
-      ${opp ? `<details class="gd-opp" data-gd-key="o${esc(league.key)}"><summary>${esc(opp.name)} lineup</summary><ul class="gd-players">${opp.players.map(renderPlayerRow).join("")}</ul></details>` : ""}
+      ${opp ? renderDuel(league) : `<ul class="gd-players">${me.players.map(renderPlayerRow).join("")}</ul>`}
+      <footer class="gd-card-foot"><button type="button" class="gd-details" data-gameday-lineup="${esc(league.key)}" data-lineup-side="me" aria-haspopup="dialog">Matchup details</button>${pct === null ? "" : `<small title="Fantasy Front Office's own live model (projections plus remaining game time). It can differ a few points from Sleeper's or ESPN's in-app odds.">Win odds: FFO model${estimated ? " · baseline estimate" : ""}</small>`}</footer>
     </article>`;
   }
 
@@ -1066,7 +1096,7 @@
   window.FFOGameday = Object.freeze({
     STORE_KEY, readStore, rememberSource, removeSource, setLeagueHidden, sourceKey, renderSavedManager,
     normalizeScoreboard, remainingFraction, finishPlayer, sideTotals, winProbability, finalizeLeague,
-    buildAlerts, buildRooting, renderAlerts, renderGamedayHtml, morph, activate, refresh, renderGameday, scoreSleeperProjection, lineupProgress, pairLineupPlayers,
+    buildAlerts, buildRooting, renderAlerts, renderLeagueCard, renderGamedayHtml, morph, activate, refresh, renderGameday, scoreSleeperProjection, lineupProgress, pairLineupPlayers,
     loadYahooSource, notifyLineupAlerts, computeStanding, standingGapLabel, ordinal, ensureData, manageLeague, get data() { return gd.data; }, set data(value) { gd.data = value; gd.loadedAt = Date.now(); },
     get freshness() { return { checkedAt: gd.loadedAt, error: gd.error, restored: gd.restored, loading: Boolean(gd.loading) }; }
   });
