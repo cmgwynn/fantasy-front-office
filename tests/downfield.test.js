@@ -85,6 +85,38 @@ test("rest of season compares with your lowest player, and unknown projections r
   assert.match(rows[0].advice.text, /\+2\.0 points over a/);
 });
 
+test("the role flag needs a clear gap from the projected work", () => {
+  const role = recent => ({ role: "steady", recent });
+  assert.match(ranks.roleGap(role(8), "WR", 5).text, /Averaged 8\.0 targets .* projected for 5\.0/);
+  assert.equal(ranks.roleGap(role(8), "WR", 5).above, true);
+  assert.equal(ranks.roleGap(role(3), "TE", 6).above, false);
+  assert.equal(ranks.roleGap(role(6), "WR", 5), null);
+  assert.equal(ranks.roleGap(role(12), "RB", 10), null);
+  assert.equal(ranks.roleGap({ role: "new", recent: 9 }, "WR", 3), null);
+  assert.equal(ranks.roleGap(role(8), "WR", null), null, "No projection means no flag.");
+});
+
+test("the opponent's players join the list without pickup advice, and other teams' players stay out", () => {
+  const list = [player("me", 9, { mine: true }), player("opp", 12, { opponent: true, taken: true }), player("other", 20, { taken: true }), player("free", 10)];
+  const rows = ranks.rank(list, { position: "WR" });
+  assert.deepEqual(rows.map(row => row.id), ["opp", "free", "me"]);
+  assert.equal(rows[0].advice, null);
+  assert.deepEqual(ranks.rank(list, { position: "WR", scope: "all" }).map(row => row.id), ["other", "opp", "free", "me"]);
+});
+
+test("each position shows its own numbers, with stadium and weather beside the projection", () => {
+  const data = read(), game = data.games[0], index = () => ranks.indexPlayers(data, cards.summarize, () => null);
+  const find = position => [...index()].find(([, item]) => item.game.id === game.id && item.player.position === position && item.player.recent);
+  game.venue = { kind: "outdoors", forecast: { temp: 28, wind: 18, rain: 10 } };
+  const html = position => { const [id, item] = find(position); return ranks.render(data, [{ id, name: item.player.name, position, team: item.code, points: 9 }], { position, scope: "all", index: index() }); };
+  assert.match(html("WR"), /Outdoors, 28°F, wind 18 mph[\s\S]*Windy[\s\S]*>Deep</);
+  assert.match(html("TE"), />Red zone</);
+  assert.doesNotMatch(html("TE"), />Deep</);
+  game.venue = { kind: "retractable" };
+  assert.match(html("WR"), /Retractable roof/);
+  assert.doesNotMatch(html("WR"), /is-weather/);
+});
+
 test("the published downfield file is complete and beats a flat guess", () => {
   const data = read();
   for (const game of data.games) for (const code of [game.home, game.away]) {

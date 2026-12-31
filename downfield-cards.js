@@ -17,7 +17,7 @@
     active.forEach(player => { player.touchdownChance = backfields.touchdownChance({ ...team, shares }, player.id, ids); });
     const ranked = active.filter(player => player.recent?.targets > 0 || player.live?.projection >= 3)
       .sort((a, b) => (b.live?.projection ?? -1) - (a.live?.projection ?? -1) || (b.recent?.targets || 0) - (a.recent?.targets || 0) || b.touchdownChance - a.touchdownChance);
-    return { code, team, shown: Object.fromEntries(POSITIONS.map(([position, , limit]) => [position, ranked.filter(player => player.position === position).slice(0, limit)])),
+    return { code, team, active, shown: Object.fromEntries(POSITIONS.map(([position, , limit]) => [position, ranked.filter(player => player.position === position).slice(0, limit)])),
       absent: players.filter(player => player.out && player.recent?.targetShare >= 0.12 && player.recent.targets >= 5) };
   }
 
@@ -74,7 +74,7 @@
       wanted.map(([key]) => `<th scope="col">To ${key}s</th>`).join("")}</tr></thead><tbody>${rows.map(([label, field, digits]) => `<tr><th scope="row">${label}</th>${wanted.map(([key]) => cell(key, field, digits)).join("")}</tr>`).join("")}</tbody></table>`;
   }
 
-  function cardHtml(data, summary, hasLeague, position) {
+  function cardHtml(data, summary, hasLeague, position = "ALL") {
     const facts = reads(data, summary, position), { team, code } = summary;
     const sections = POSITIONS.filter(([key]) => position === "ALL" || key === position).map(([key, title]) =>
       `<section class="downfield-group is-${key}"><h4><span class="downfield-tag">${key}</span>${title} <small>${team.targets ? `${percent(team.groups[key] / team.targets)} of targets` : ""}</small></h4>
@@ -105,7 +105,7 @@
     return data;
   }
 
-  const api = Object.freeze({ summarize, reads, render, describeBacktest, validate });
+  const api = Object.freeze({ cardHtml, summarize, reads, render, describeBacktest, validate });
   if (typeof window !== "undefined") window.FFODownfield = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

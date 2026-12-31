@@ -43,13 +43,13 @@ function targetUsage(targets, team, active) {
   const recent = own.filter(item => weeks.includes(item.week));
   const byWeek = new Map(weeks.map(week => [week, { targets: 0, air: 0 }]));
   const groups = { WR: 0, TE: 0, RB: 0, OTHER: 0 }, passers = {}, players = {};
-  let endZone = 0, deep = 0;
+  let endZone = 0, deep = 0, redZone = 0;
   for (const item of recent) {
     byWeek.get(item.week).targets++;
     byWeek.get(item.week).air += item.air || 0;
     groups[item.group]++;
     if (item.passerId) passers[item.passerId] = (passers[item.passerId] || 0) + 1;
-    const player = players[item.playerId] ||= { targets: 0, catches: 0, yards: 0, air: 0, deep: 0, thirdDown: 0, endZone: 0, byWeek: weeks.map(week => active.has(activeKey(item.playerId, week, team)) ? 0 : null) };
+    const player = players[item.playerId] ||= { targets: 0, catches: 0, yards: 0, air: 0, deep: 0, thirdDown: 0, endZone: 0, redZone: 0, byWeek: weeks.map(week => active.has(activeKey(item.playerId, week, team)) ? 0 : null) };
     const inEndZone = item.air !== null && item.air >= item.yardline;
     player.targets++;
     player.byWeek[weeks.indexOf(item.week)]++;
@@ -59,6 +59,8 @@ function targetUsage(targets, team, active) {
     player.deep += item.air >= DEEP_YARDS ? 1 : 0;
     player.thirdDown += item.late ? 1 : 0;
     player.endZone += inEndZone ? 1 : 0;
+    player.redZone += item.yardline <= 20 ? 1 : 0;
+    redZone += item.yardline <= 20 ? 1 : 0;
     endZone += inEndZone ? 1 : 0;
     deep += item.air >= DEEP_YARDS ? 1 : 0;
   }
@@ -69,7 +71,7 @@ function targetUsage(targets, team, active) {
     player.airShare = teamAir > 0 ? round(player.air / teamAir) : null;
     delete player.air;
   }
-  return { weeks, targets: recent.length, groups, endZone, deep, passers, players };
+  return { weeks, targets: recent.length, groups, endZone, deep, redZone, passers, players };
 }
 
 function build({ pbp, games: allGames, roster, weeklyRoster, season, now = new Date(), previous = null }) {
@@ -90,7 +92,7 @@ function build({ pbp, games: allGames, roster, weeklyRoster, season, now = new D
       teams[team] = { opponent, isHome: side === "home", implied: implied ? round(implied[side], 2) : null,
         teamTouchdowns: round(base.expectedTeamTouchdowns(fit, implied?.[side])), backShare: round(groupShare, 4),
         quarterback: passerId && passes ? { name: game[`${side}_qb_name`], recentShare: round((recent.passers[passerId] || 0) / passes) } : null,
-        recentWeeks: recent.weeks, targets: recent.targets, groups: recent.groups, endZone: recent.endZone, deep: recent.deep,
+        recentWeeks: recent.weeks, targets: recent.targets, groups: recent.groups, endZone: recent.endZone, deep: recent.deep, redZone: recent.redZone,
         players: [...catchers.values()].filter(player => teamCode(player.team) === team && (recent.players[player.gsis_id] || shares[player.gsis_id] > 0))
           .map(player => ({ id: player.gsis_id, sleeperId: player.sleeper_id || null, name: player.full_name, position: player.position, rosterStatus: player.status,
             share: round(shares[player.gsis_id] || 0, 4), recent: recent.players[player.gsis_id] || null }))
