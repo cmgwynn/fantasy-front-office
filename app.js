@@ -2,6 +2,10 @@
 // FANTASY FRONT OFFICE — PROVIDER-NEUTRAL FANTASY FOOTBALL ANALYTICS
 // ============================================================================
 
+// Tools that use only the site's own published data, so anyone can open them without a league.
+const PUBLIC_TOOLS = new Set(["tab-backfields", "tab-downfield"]);
+let connectReturnTab = "";
+
 // 1. Top-Level Tab & Sub-Tab Switcher
 function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId !== "tab-connect" && (tabId === "tab-intel" || (state.activeLeague && !state.activeLeague.isDemo)) && !window.FFOUsage?.isAllowed()) {
@@ -14,7 +18,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   }
   const targetPage = document.getElementById(tabId);
   if (!targetPage?.classList.contains("tab-page")) return null;
-  if (tabId === "tab-connect") {
+  if (tabId === "tab-connect" || (PUBLIC_TOOLS.has(tabId) && !state.activeLeague)) {
     connectedBetaPaused = false;
     document.documentElement.classList.remove("usage-beta-paused");
     const gate = document.getElementById("usageAccessGate");
@@ -126,7 +130,13 @@ document.addEventListener("click", e => {
     else syncUserAccount({ season: source.season || state.season });
     return;
   }
+  const publicTool = e.target.closest("[data-open-tool]");
+  if (publicTool) {
+    document.querySelector(`.sidebar .nav-btn[data-tab="${publicTool.dataset.openTool}"]`).click();
+    return;
+  }
   if (e.target.closest("[data-open-connections]")) {
+    connectReturnTab = e.target.closest("[data-return-tool]")?.dataset.returnTool || "";
     activateTab("tab-connect", { navigate: true, focus: true });
     return;
   }
@@ -988,7 +998,11 @@ function endConnectionSync() {
 function finishConnection() {
   connectionTransaction.committed = true;
   const linked = new URLSearchParams(location.search).get("tool");
-  if (document.getElementById("tab-connect").classList.contains("active") && (!linked || linked === "connect")) {
+  const returnTab = connectReturnTab;
+  connectReturnTab = "";
+  if (returnTab && document.getElementById("tab-connect").classList.contains("active")) {
+    document.querySelector(`.sidebar .nav-btn[data-tab="${returnTab}"]`).click();
+  } else if (document.getElementById("tab-connect").classList.contains("active") && (!linked || linked === "connect")) {
     activateTab("tab-inbox");
     renderGMInbox();
   } else applyToolDeepLink();
@@ -1004,6 +1018,7 @@ function renderConnectionLayout() {
   document.getElementById("connectionSettingsLabel").textContent = connected ? "Add or sync another league" : "Connect your first league";
   const saved = document.getElementById("connectedSources");
   saved.hidden = !sources.length;
+  document.getElementById("publicTools").hidden = connected;
   window.FFOGameday?.renderSavedManager();
   renderContextBar();
 }
@@ -10024,13 +10039,17 @@ function renderCardTool(tabId) {
   const sameWeek = live && Number(state.week) === data.week && !state.dataErrors.projections;
   const manager = state.managers[Number(document.getElementById("teamSelect").value || 0)];
   const owned = new Set((manager?.players || []).map(String));
-  const projectionNote = sameWeek ? "" : live ? ` Select week ${data.week} to see projected points and pickups.` : " Connect a live league to see projected points in your scoring and rank your players against available ones.";
+  const projectionNote = sameWeek ? "" : live ? ` Select week ${data.week} to see projected points and pickups.` : league ? " Connect a live league to see projected points in your scoring and rank your players against available ones." : " Injury updates appear once you connect a league, so check the latest news before you use these.";
   status.textContent = `${FFOBackfields.describeSource(data)}${projectionNote}${error ? ` Refresh failed: ${error}` : ""}`;
+  filter.querySelector('option[value="ROSTER"]').disabled = !state.managers.length;
+  if (!state.managers.length && filter.value === "ROSTER") filter.value = "ALL";
+  document.getElementById(`${prefix}Connect`).hidden = Boolean(league);
   renderCardRanks(tool, manager, owned, sameWeek);
   const positions = tool.positions();
   target.innerHTML = cards.render(data, {
     filter: filter.value, position: positions.length === 1 ? positions[0] : "ALL", hasLeague: sameWeek,
     lookup: id => {
+      if (!league) return { photo: `https://sleepercdn.com/content/nfl/players/thumb/${encodeURIComponent(id)}.jpg` };
       const player = live ? state.players[id] : null;
       const projection = sameWeek && player && state.rawProj[id] ? getOptimizerProjection(player) : null;
       return player ? { team: player.team ? normalizeTeamCode(player.team) : "", injuryStatus: player.injuryStatus, photo: avatarUrl(player), onRoster: owned.has(String(id)),
@@ -11130,13 +11149,14 @@ const TOOL_DEEP_LINKS = Object.freeze({
 function applyToolDeepLink() {
   const tabId = TOOL_DEEP_LINKS[new URLSearchParams(location.search).get("tool")];
   if (!tabId || !document.querySelector(`.nav-btn[data-tab="${tabId}"]`)) return;
-  if (!state.activeLeague && tabId !== "tab-connect") {
+  if (!state.activeLeague && tabId !== "tab-connect" && !PUBLIC_TOOLS.has(tabId)) {
     activateTab("tab-connect");
     const name = document.querySelector(`.nav-btn[data-tab="${tabId}"]`).textContent.trim();
     setStatus(`Connect a league to open ${name}. We will take you there after syncing.`);
     return;
   }
   activateTab(tabId);
+  if (PUBLIC_TOOLS.has(tabId)) ensureCardTool(tabId);
 }
 
 function finishBootWorkspace() {
