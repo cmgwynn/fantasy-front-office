@@ -21,7 +21,7 @@
   const SPARE_RANK = 3; // The third-best free agent at a position is who you could still get after a drop.
   const BIG = 1e6;
   const FLEX = { FLEX: ["RB", "WR", "TE"], WRRB_FLEX: ["RB", "WR"], REC_FLEX: ["WR", "TE"], SUPER_FLEX: ["QB", "RB", "WR", "TE"] };
-  const { worthSwitching, settle, slotSwap, slotSwapText } = typeof module === "object" && module.exports ? require("./lineup-calls.js") : root.FFOLineupCalls;
+  const { worthSwitching, settle, slotSwap, slotSwapText, sharedBacks, sharedBacksText } = typeof module === "object" && module.exports ? require("./lineup-calls.js") : root.FFOLineupCalls;
   const eligible = (position, slot) => position === slot || Boolean(FLEX[slot]?.includes(position));
   const isOut = player => OUT.has(player.injury);
   const playable = player => !player.locked && !isOut(player) && player.proj > 0;
@@ -531,9 +531,11 @@
     const pickups = moves.some(move => move.kind === "pickup");
     const swap = result.slotSwap && slotSwapText(result.slotSwap);
     const swapRow = swap ? row(swap.title, `${swap.when ? `Before ${swap.when}. ` : ""}${swap.detail}`, null, false) : "";
+    const shared = sharedBacks(result.lineup.map(row => row.player)).filter(pair => !pair.backs.every(back => back.locked)).map(sharedBacksText);
     return `${moves.length || swapRow ? `<ol class="next-moves">${swapRow}${moves.slice(0, limit).map(move => { const text = moveText(move); return row(text.title, text.detail, move.gain, move.urgent); }).join("")}</ol>` : '<p class="next-clear">You are set. No pickup adds half a point, and any lineup change is a coin flip at best.</p>'}
       ${moves.length && gain >= MIN_GAIN ? `<p class="next-total">All moves together: <b>${fmt(result.current)}</b> to <b>${fmt(result.current + gain)}</b> projected${more > 0 ? `, including ${more} more not shown` : ""}.${pickups ? ` <button type="button" class="link-btn" data-gameday-manage="${esc(entry.key)}" data-gameday-tab="tab-waiver">See all pickups</button>` : ""}</p>` : ""}
-      ${checks.length ? `<p class="next-total is-warn">Check before kickoff: ${checks.map(player => `${esc(player.name)} (${esc(player.injury)}${player.kickoff ? `, ${esc(kickoffLabel(player))}` : ""})`).join("; ")}.</p>` : ""}`;
+      ${checks.length ? `<p class="next-total is-warn">Check before kickoff: ${checks.map(player => `${esc(player.name)} (${esc(player.injury)}${player.kickoff ? `, ${esc(kickoffLabel(player))}` : ""})`).join("; ")}.</p>` : ""}
+      ${shared.map(text => `<p class="next-total"><b>${esc(text.title)}.</b> ${esc(text.detail)}</p>`).join("")}`;
   }
 
   let requestedAt = 0;

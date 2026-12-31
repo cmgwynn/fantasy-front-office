@@ -2421,6 +2421,7 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 .roster-panel :is(th,td):first-child { width:58px; padding-left:12px; }
 .roster-panel :is(th,td):last-child { padding-right:14px; }
 .roster-panel th:nth-child(2) { text-align:left; }
+.roster-panel th small { display:block; font-size:10px; font-weight:600; line-height:1; }
 .roster-panel .pos-pill { width:38px; background:var(--bg-base); }
 .roster-who { width:100%; max-width:0; }
 .roster-who > div { display:flex; align-items:center; gap:9px; text-align:left; }

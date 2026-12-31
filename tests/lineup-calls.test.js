@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { plan, verdict, marks, worthSwitching } = require("../lineup-calls.js");
+const { plan, verdict, marks, worthSwitching, usualRange, sharedBacks } = require("../lineup-calls.js");
 
 const p = (id, position, projectedPoints, extra = {}) => ({ id, name: id, position, projectedPoints, injuryStatus: "Healthy", ...extra });
 const fits = (player, slot) => player.position === slot || (slot === "FLEX" && ["RB", "WR", "TE"].includes(player.position));
@@ -92,4 +92,39 @@ test("a questionable receiver moves to flex when that lets a better back take ov
   assert.equal(slotSwap({ ...input, lineup: [lamb, { ...mcconkey, locked: true }, { ...williams, locked: true }] }), null, "A player whose game started cannot move.");
   assert.equal(slotSwap({ ...input, lineup: [{ ...lamb, status: "Healthy" }, mcconkey, williams] }), null);
   assert.equal(slotSwap({ ...input, bench: bench.slice(1) }), null, "No swap without a better backup.");
+});
+
+test("two backs from one team are flagged without changing the call", () => {
+  const backs = [p("love", "RB", 11.3, { team: "ARI" }), p("allgeier", "RB", 9.8, { team: "ARI" })];
+  const bench = [p("meyers", "WR", 10.6, { team: "JAX" })];
+  const result = calls(["RB", "FLEX"], backs, bench);
+  assert.equal(result.changes.length, 0);
+  assert.deepEqual(result.shared.map(pair => [pair.team, pair.backs.map(back => back.id)]), [["ARI", ["love", "allgeier"]]]);
+  const apart = calls(["RB", "FLEX"], [backs[0], p("henry", "RB", 11.5, { team: "BAL" })], bench);
+  assert.deepEqual(apart.shared, []);
+  assert.deepEqual(sharedBacks([p("a", "RB", 9, { team: "FA" }), p("b", "RB", 9, { team: "FA" }), null, p("c", "WR", 9, { team: "ARI" }), backs[0]]), []);
+});
+
+test("the usual floor and ceiling surround the projection and rise with it", () => {
+  for (const position of ["QB", "RB", "WR", "TE"]) {
+    let last = { floor: 0, ceiling: 0 };
+    for (let points = 6; points <= 28; points += 0.5) {
+      const range = usualRange(position, points);
+      assert.ok(range.floor < points && range.ceiling > points, `${position} ${points}`);
+      assert.ok(range.floor >= last.floor && range.ceiling >= last.ceiling, `${position} ${points} rises`);
+      last = range;
+    }
+  }
+  assert.equal(usualRange("RB", 5.9), null);
+  assert.equal(usualRange("K", 9), null);
+  assert.equal(usualRange("WR", undefined), null);
+});
+
+test("a bench player who only ties a starter is never described as starting", () => {
+  // Allgeier sits, and projects level with Addison, who starts.
+  const result = calls(["RB", "WR", "WR", "FLEX"], [p("love", "RB", 11.3, { team: "ARI" }), p("nabers", "WR", 16.4), p("addison", "WR", 9.8), p("meyers", "WR", 10.6)],
+    [p("allgeier", "RB", 9.82, { team: "ARI" }), p("waddle", "WR", 9.75)]);
+  assert.equal(result.changes.length + result.flips.length, 0);
+  assert.deepEqual(result.shared, []);
+  assert.deepEqual(result.keeps.map(keep => keep.player.id), ["addison"]);
 });
