@@ -1203,7 +1203,11 @@ function renderInboxAllLeagues() {
   if (!data) {
     const failed = gameday?.freshness.error;
     if (failed || !host.childNodes.length) host.innerHTML = `<p class="draft-empty">${failed ? `${draftEscapeHtml(failed)} Open Gameday to retry.` : "Loading your leagues…"}</p>`;
-    gameday?.ensureData().then(() => { renderContextBar(); renderInboxAllLeagues(); });
+    // Redraw only with data. A failed load has none, and redrawing would ask again without a pause.
+    gameday?.ensureData().then(() => {
+      if (gameday.data) { renderContextBar(); renderInboxAllLeagues(); }
+      else if (gameday.freshness.error) host.innerHTML = `<p class="draft-empty">${draftEscapeHtml(gameday.freshness.error)} Open Gameday to retry.</p>`;
+    });
     return;
   }
   const leagues = data.leagues.filter(league => !league.hidden);
@@ -3623,7 +3627,7 @@ function renderPowerTab() {
   if (document.getElementById("tab-power")?.classList.contains("active")) ensurePowerLuckData();
   const weekly = getWeeklyLuckByRoster();
   const luckLoading = !weekly && leagueRecordsLoads.has(getLeagueRecordsKey());
-  tbl.innerHTML = `${renderSortableHeader("powerTbl", [["Rank", "asc"], ["Team / Manager", "asc", "text-align:left;"], ["Record", "desc"], ["Playoff %", "desc"], ["Points For", "desc"], ["Max PF", "desc"], ["Efficiency", "desc"], ["Points Against", "desc"], ["All-Play", "desc"], ["Luck Index", "desc"], ["Power Score", "desc"]])}<tbody></tbody>`;
+  tbl.innerHTML = `${renderSortableHeader("powerTbl", [["Rank", "asc"], ["Team / Manager", "asc", "text-align:left;"], ["Record", "desc"], [window.FFOPlayoffResults?.seasonOver() ? "Playoffs" : "Playoff %", "desc"], ["Points For", "desc"], ["Max PF", "desc"], ["Efficiency", "desc"], ["Points Against", "desc"], ["All-Play", "desc"], ["Luck Index", "desc"], ["Power Score", "desc"]])}<tbody></tbody>`;
   const tbody = tbl.querySelector("tbody");
   state.managers.forEach(m => {
     const games = (m.wins || 0) + (m.losses || 0) + (m.ties || 0);
@@ -3632,7 +3636,8 @@ function renderPowerTab() {
     const allPlayText = wk ? `${wk.allPlayWins} - ${wk.allPlayLosses}${wk.allPlayTies ? ` - ${wk.allPlayTies}` : ""}` : (luckLoading ? "…" : "--");
     const luckText = wk ? `${wk.luck >= 0 ? "+" : ""}${wk.luck.toFixed(1)} W` : (luckLoading ? "…" : "--");
     const luckTitle = wk ? `${m.wins}${m.ties ? `-${m.ties}` : ""} actual wins vs ${wk.expectedWins.toFixed(2)} expected from weekly all-play` : "Needs completed weekly scores";
-    const poCol = m.playoffPct >= 65 ? "var(--good)" : (m.playoffPct <= 30 ? "var(--bad)" : "var(--warn)");
+    const playoff = playoffStanding(m);
+    const poCol = playoff.over ? "var(--text-main)" : m.playoffPct >= 65 ? "var(--good)" : (m.playoffPct <= 30 ? "var(--bad)" : "var(--warn)");
     const efCol = m.eff >= 90 ? "var(--good)" : (m.eff <= 80 ? "var(--bad)" : "var(--warn)");
     const lkCol = !wk ? "var(--text-muted)" : wk.luck >= 0.75 ? "var(--good)" : (wk.luck <= -0.75 ? "var(--bad)" : "var(--text-muted)");
     const tr = document.createElement("tr");
@@ -3640,7 +3645,7 @@ function renderPowerTab() {
       <td style="font-weight:700;" data-sort-value="${m.currentRank}">#${m.currentRank}</td>
       <td style="text-align:left;font-weight:700;">${m.teamName}</td>
       <td data-sort-value="${games ? (((m.wins || 0) + 0.5 * (m.ties || 0)) / games).toFixed(4) : 0}">${m.wins} - ${m.losses}</td>
-      <td style="color:${poCol};font-weight:700;" data-sort-value="${m.playoffPct}">${m.playoffPct.toFixed(0)}%</td>
+      <td style="color:${poCol};font-weight:700;" data-sort-value="${playoff.sort}">${draftEscapeHtml(playoff.text)}</td>
       <td data-sort-value="${m.pf}">${m.pf.toFixed(2)}</td><td data-sort-value="${m.maxPf}">${m.maxPf.toFixed(2)}</td>
       <td style="color:${efCol};font-weight:700;" data-sort-value="${m.eff}">${m.eff.toFixed(1)}%</td>
       <td data-sort-value="${m.pa}">${m.pa.toFixed(2)}</td><td data-sort-value="${allPlayGames ? ((wk.allPlayWins + wk.allPlayTies / 2) / allPlayGames).toFixed(4) : -1}">${allPlayText}</td>
@@ -4480,7 +4485,7 @@ function renderTradeFinder() {
   const myArch = classifyManagerArchetype(myTm);
   const myArchBadgeEl = document.getElementById("myArchetypeBadge");
   if (myArchBadgeEl) {
-    myArchBadgeEl.textContent = `${myArch.label} (RANK #${myTm.currentRank} • ${myTm.playoffPct.toFixed(0)}% PLAYOFF ODDS)`;
+    myArchBadgeEl.textContent = `${myArch.label} (${[`RANK #${myTm.currentRank}`, playoffSummary(myTm).toUpperCase()].filter(Boolean).join(" • ")})`;
     myArchBadgeEl.className = `badge ${myArch.badgeCls}`;
   }
 
@@ -4739,7 +4744,7 @@ function renderTradeFinder() {
           <span class="badge ${pr.badgeCls}">${pr.dealType}</span>${pickCalloutBadge}${sosCalloutBadge}
         </div>
         <div style="font-weight:800;font-size:13px;">${pr.part.teamName.split(" (")[0]}</div>
-        <div style="font-size:11px;color:var(--accent);font-weight:700;margin-top:2px;">Rank #${pr.part.currentRank} (${pr.part.wins}-${pr.part.losses} • ${pr.part.playoffPct.toFixed(0)}% Playoff Odds)</div>
+        <div style="font-size:11px;color:var(--accent);font-weight:700;margin-top:2px;">Rank #${pr.part.currentRank} (${[`${pr.part.wins}-${pr.part.losses}`, playoffSummary(pr.part)].filter(Boolean).join(" • ")})</div>
         <div style="font-size:11px;color:var(--text-muted);margin-top:3px;">${pr.archetypeReason}</div>
       </td>
       <td>${renderTradeAssetStackHTML(pr.giveIds)}</td>
@@ -7665,6 +7670,12 @@ function renderPlayoffForecast() {
   const results = document.getElementById("playoffForecastResults");
   const button = document.getElementById("runPlayoffForecast");
   if (!status || !results || !button) return;
+  if (window.FFOPlayoffResults?.seasonOver()) {
+    button.hidden = true;
+    status.textContent = "The regular season is over, so there are no odds left to simulate. Choose Playoff bracket to see who is still playing.";
+    results.replaceChildren();
+    return;
+  }
   button.disabled = playoffForecastLoads.has(key);
   const entry = playoffForecasts.get(key);
   button.hidden = !entry && !button.disabled;
@@ -7710,6 +7721,7 @@ async function runPlayoffForecast({ fresh = false } = {}) {
 
 function ensurePlayoffForecast() {
   const key = getLeagueRecordsKey();
+  if (window.FFOPlayoffResults?.seasonOver()) { FFOPlayoffResults.ensure(); return; }
   if (!key || playoffForecastLoads.has(key)) return;
   const entry = playoffForecasts.get(key);
   const live = state.activeLeague?.provider === "sleeper" && !state.activeLeague.isDemo && !state.workspaceSnapshot;
@@ -7721,6 +7733,22 @@ function ensurePlayoffForecast() {
 function getPlayoffForecastReport() {
   const entry = playoffForecasts.get(getLeagueRecordsKey());
   return entry && !entry.error ? entry.report : null;
+}
+
+// Playoff column text. Once the regular season ends there are results, not odds.
+function playoffStanding(manager, simulatedPct) {
+  const results = window.FFOPlayoffResults;
+  if (results?.seasonOver()) {
+    const status = results.status(manager.rosterId);
+    return { over: true, pct: null, text: status?.label || "--", state: status?.state || "", sort: status ? 100 - status.sort : -1 };
+  }
+  const pct = Number.isFinite(simulatedPct) ? simulatedPct : Number.isFinite(manager.playoffPct) ? manager.playoffPct : null;
+  return { over: false, pct, text: pct === null ? "--" : `${pct.toFixed(0)}%`, state: "", sort: pct ?? -1 };
+}
+
+function playoffSummary(manager) {
+  const { over, text } = playoffStanding(manager);
+  return over ? (text === "--" ? "" : text) : `${text} playoff odds`;
 }
 
 function rankManagersByCurrentStanding(managers) {
@@ -7808,8 +7836,20 @@ function renderPlayoffBracketTab() {
 
   const standings = getPlayoffStandings();
   if (badge) badge.textContent = `${pTeams} teams · Weeks ${startWk}–${endWk}${reseedMode === "RESEED" ? " · Re-seeded" : ""} · Seeded by ${seedMode === "PROJ" ? (standings.fromSimulation ? "projected finish" : "projected record") : "current standings"}`;
-  const ranked = seedMode === "PROJ" ? standings.projected : standings.current;
+  const seasonOver = Boolean(window.FFOPlayoffResults?.seasonOver());
+  const real = Boolean(window.FFOPlayoffResults?.applies());
+  const ranked = seedMode === "PROJ" && !seasonOver ? standings.projected : standings.current;
   const myRosterId = state.managers.find(m => state.userId && m.ownerId === state.userId)?.rosterId;
+  const seedControls = document.querySelector("#tab-bracket .playoff-picture-controls");
+  if (seedControls) seedControls.hidden = real;
+  const hint = document.querySelector("#tab-bracket .bracket-hint");
+  if (hint) hint.textContent = real ? "Numbers beside each team are regular-season standings. Projections and win chances are estimates."
+    : `${seasonOver ? "This is a projection, not your league's real results. " : ""}Matchup scores use each lineup's playoff-week projections. Tap a team to advance it.`;
+  if (real) {
+    FFOPlayoffResults.render(grid, { seeds: new Map(standings.current.map((m, index) => [String(m.rosterId), index + 1])), myRosterId });
+    renderPlayoffStandingsTable({ table: standingsTable, ranked, standings, pTeams, myRosterId });
+    return;
+  }
   const withRoundScores = (mgr, seed) => {
     const roundScores = roundWeeks.map(wks => wks.reduce((sum, week) => sum + calcPlayoffWeekProjection(mgr.players, week).total, 0));
     const coreNames = calcPlayoffWeekProjection(mgr.players, startWk).topNames.join(", ");
@@ -7939,9 +7979,16 @@ function renderPlayoffBracketTab() {
     };
   });
 
+  renderPlayoffStandingsTable({ table: standingsTable, ranked, standings, pTeams, myRosterId });
+}
+
+function renderPlayoffStandingsTable({ table, ranked, standings, pTeams, myRosterId }) {
+  const escape = draftEscapeHtml;
+  const over = Boolean(window.FFOPlayoffResults?.seasonOver());
   const pct = value => Number.isFinite(value) ? `${value < 0.05 && value > 0 ? "<0.1" : value.toFixed(value >= 99.95 || value === 0 ? 0 : 1)}%` : "--";
   const pctBar = value => Number.isFinite(value) ? `<span class="odds-cell"><span class="odds-bar"><span style="width:${Math.min(100, value).toFixed(1)}%"></span></span>${pct(value)}</span>` : "--";
-  standingsTable.innerHTML = `<thead><tr><th scope="col">Team</th><th scope="col">Record</th><th scope="col" class="col-pf">PF</th><th scope="col">Current</th><th scope="col">Projected</th><th scope="col">Proj. wins</th><th scope="col">Playoffs</th><th scope="col">Title</th></tr></thead><tbody>${ranked.map((manager, index) => {
+  table.classList.toggle("is-results", over);
+  table.innerHTML = `<thead><tr><th scope="col">Team</th><th scope="col">Record</th><th scope="col" class="col-pf">PF</th>${over ? '<th scope="col">Standing</th><th scope="col">Playoffs</th>' : '<th scope="col">Current</th><th scope="col">Projected</th><th scope="col">Proj. wins</th><th scope="col">Playoffs</th><th scope="col">Title</th>'}</tr></thead><tbody>${ranked.map((manager, index) => {
     const meta = standings.info.get(manager.rosterId);
     const move = meta.currentSeed - meta.projectedSeed;
     const moveHTML = move > 0 ? `<span class="seed-move up" title="Projected to climb ${move}">▲${move}</span>` : move < 0 ? `<span class="seed-move down" title="Projected to drop ${-move}">▼${-move}</span>` : "";
@@ -7952,10 +7999,10 @@ function renderPlayoffBracketTab() {
       <td>${manager.wins || 0}-${manager.losses || 0}${manager.ties ? `-${manager.ties}` : ""}</td>
       <td class="col-pf">${(manager.pf || 0).toFixed(1)}</td>
       <td><span class="seed-pill ${meta.currentSeed <= pTeams ? "in" : ""}">${meta.currentSeed}</span></td>
-      <td><span class="seed-pill ${meta.projectedSeed <= pTeams ? "in" : ""}"${meta.avgSeed ? ` title="Average simulated finish ${meta.avgSeed.toFixed(1)}"` : ""}>${meta.projectedSeed}</span>${moveHTML}</td>
+      ${over ? `<td>${escape(playoffStanding(manager).text)}</td>` : `<td><span class="seed-pill ${meta.projectedSeed <= pTeams ? "in" : ""}"${meta.avgSeed ? ` title="Average simulated finish ${meta.avgSeed.toFixed(1)}"` : ""}>${meta.projectedSeed}</span>${moveHTML}</td>
       <td>${Number.isFinite(meta.projWins) ? meta.projWins.toFixed(1) : "--"}</td>
       <td>${pctBar(meta.playoffPct)}</td>
-      <td>${pct(meta.titlePct)}</td>
+      <td>${pct(meta.titlePct)}</td>`}
     </tr>`;
   }).join("")}</tbody>`;
 }
@@ -8150,14 +8197,16 @@ function renderStandingsTab() {
   if (meta) meta.textContent = `${state.activeLeague.name} · Top ${pTeams} make the playoffs`;
   const gamesBack = m => (((leader.wins || 0) - (m.wins || 0)) + ((m.losses || 0) - (leader.losses || 0))) / 2;
   const fmtGb = value => value <= 0 ? "—" : (Number.isInteger(value) ? String(value) : value.toFixed(1));
-  table.innerHTML = renderSortableHeader("standingsTbl", [["Rank", "asc"], ["Team", "asc", "text-align:left;"], ["Record", "desc"], ["GB", "asc"], ["PF", "desc"], ["PA", "desc"], ["Diff", "desc"], ["Streak", "desc"], ["Last 5", "desc"], ["Proj. finish", "asc"], ["Playoff %", "desc"]]) + `<tbody>${ranked.map((manager, index) => {
+  const seasonOver = Boolean(window.FFOPlayoffResults?.seasonOver());
+  table.innerHTML = renderSortableHeader("standingsTbl", [["Rank", "asc"], ["Team", "asc", "text-align:left;"], ["Record", "desc"], ["GB", "asc"], ["PF", "desc"], ["PA", "desc"], ["Diff", "desc"], ["Streak", "desc"], ["Last 5", "desc"], ...(seasonOver ? [["Playoffs", "desc"]] : [["Proj. finish", "asc"], ["Playoff %", "desc"]])]) + `<tbody>${ranked.map((manager, index) => {
     const info = standings.info.get(manager.rosterId) || {};
     const games = (manager.wins || 0) + (manager.losses || 0) + (manager.ties || 0);
     const winPct = games ? ((manager.wins || 0) + (manager.ties || 0) / 2) / games : 0;
     const diff = (manager.pf || 0) - (manager.pa || 0);
     const teamForm = form?.get(String(manager.rosterId));
     const last5 = teamForm?.last5 || [];
-    const playoffPct = Number.isFinite(info.playoffPct) ? info.playoffPct : (Number.isFinite(manager.playoffPct) ? manager.playoffPct : null);
+    const playoff = playoffStanding(manager, info.playoffPct);
+    const playoffPct = playoff.pct;
     const [teamName, managerName] = splitTeamLabel(manager);
     const cut = index === pTeams - 1 && index < ranked.length - 1 ? " playoff-cut" : "";
     return `<tr class="${index < pTeams ? "in-field" : "out-field"}${cut}${manager.rosterId === myRosterId ? " mine" : ""}">
@@ -8170,8 +8219,8 @@ function renderStandingsTab() {
       <td data-sort-value="${diff.toFixed(2)}" class="col-diff ${diff >= 0 ? "pos" : "neg"}">${diff >= 0 ? "+" : ""}${diff.toFixed(1)}</td>
       <td data-sort-value="${teamForm ? teamForm.streakValue : 0}" class="streak ${teamForm?.streak?.[0] === "W" ? "pos" : teamForm?.streak?.[0] === "L" ? "neg" : ""}">${teamForm?.streak || "--"}</td>
       <td data-sort-value="${last5.filter(r => r === "W").length + last5.filter(r => r === "T").length / 2}" class="col-form">${last5.length ? `<span class="form-dots">${last5.map(r => `<span class="form-dot is-${r.toLowerCase()}" title="${r === "W" ? "Win" : r === "L" ? "Loss" : "Tie"}">${r}</span>`).join("")}</span>` : "--"}</td>
-      <td data-sort-value="${info.projectedSeed || 99}"><span class="seed-pill ${info.projectedSeed <= pTeams ? "in" : ""}">${info.projectedSeed || "--"}</span></td>
-      <td data-sort-value="${playoffPct ?? -1}">${playoffPct === null ? "--" : `<span class="odds-cell"><span class="odds-bar"><span style="width:${Math.min(100, playoffPct).toFixed(1)}%"></span></span>${playoffPct.toFixed(0)}%</span>`}</td>
+      ${seasonOver ? `<td data-sort-value="${playoff.sort}"><span class="playoff-result is-${playoff.state || "unknown"}">${escape(playoff.text)}</span></td>` : `<td data-sort-value="${info.projectedSeed || 99}"><span class="seed-pill ${info.projectedSeed <= pTeams ? "in" : ""}">${info.projectedSeed || "--"}</span></td>
+      <td data-sort-value="${playoffPct ?? -1}">${playoffPct === null ? "--" : `<span class="odds-cell"><span class="odds-bar"><span style="width:${Math.min(100, playoffPct).toFixed(1)}%"></span></span>${playoffPct.toFixed(0)}%</span>`}</td>`}
     </tr>`;
   }).join("")}</tbody>`;
   applyTableSort(table);
