@@ -1299,3 +1299,14 @@ It also shows backups, the opponent's best lineup and the free agent who would h
 the opponent most. ESPN and Yahoo leagues are listed as not covered, because free
 agents with league scoring are only loaded for Sleeper. Waiver status and claim
 timing are not verified, and nothing is submitted.
+
+### Loading screens
+
+A league sync shows a loading screen with the current step out of five. The menu works
+throughout: a tool picked mid-sync is highlighted and opens when the sync ends. On a
+reload the saved league stays visible, with a small "Updating" notice, until fresh data
+replaces it. League and week switches show the same notice. After 10 seconds the screen
+says the sync is still working.
+
+Trade Finder and Trade Database only calculate while they are open. Trade Database works
+in short steps and shows its progress, so the page stays usable.

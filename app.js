@@ -71,6 +71,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-intel") window.FFOGameday?.activate();
   if (tabId === "tab-standings") renderStandingsTab();
   if (tabId === "tab-trade" && changed && isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
+  if (tabId === "tab-trade" && changed) scheduleTradeFinderRender();
   if (tabId === "tab-waiver") { window.FFOPickups?.render(); window.FFOWaiverDay?.render(); }
   renderDecisionDataStatus();
   renderContextBar();
@@ -145,6 +146,8 @@ document.addEventListener("click", e => {
   }
   const navBtn = e.target.closest(".nav-btn");
   if (navBtn && navBtn.dataset.tab) {
+    if (e.isTrusted || connectionSyncBusy) rememberNavChoice(navBtn.dataset.tab);
+    if (connectionSyncBusy) return;
     const targetPage = activateTab(navBtn.dataset.tab, { navigate: true, focus: e.detail === 0 && document.activeElement !== document.getElementById("mobileTabSelect") });
     if (navBtn.dataset.tab === "tab-draft") {
       document.querySelector(".content-stack")?.scrollTo({ top: 0, behavior: "instant" });
@@ -632,7 +635,7 @@ function switchTradeMode(modeIdx) {
     if (el) el.style.display = (i === modeIdx) ? (i === 0 ? "grid" : "flex") : "none";
   });
   if (modeIdx === 1) scheduleTradeDatabaseRender();
-  if (modeIdx === 2) renderTradeTargets({ preserveResults: true });
+  if (modeIdx === 2) { renderTradeTargets({ preserveResults: true }); scheduleTradeFinderRender(); }
 }
 
 function updateAnalyticsDropdownOptions() {
@@ -816,6 +819,69 @@ function renderDecisionDataStatus() {
   }
 }
 
+// Loading screen. A league sync hides half-updated tools, so menu clicks are kept and opened when it ends.
+const LOAD_STEPS = 5;
+let bootingWorkspace = false;
+let navChoice = "";
+let loadStripDepth = 0;
+let loadSlowTimer = null;
+
+function getToolName(tabId) {
+  return document.querySelector(`.sidebar .nav-btn[data-tab="${tabId}"]`)?.textContent.trim() || "Your tool";
+}
+
+function rememberNavChoice(tabId) {
+  if (!connectionSyncBusy && !bootingWorkspace) return;
+  navChoice = tabId;
+  if (!connectionSyncBusy) return;
+  // Leave the saved copy for the loading screen so the click visibly does something.
+  showSavedDuringSync(false);
+  document.querySelectorAll(".nav-btn").forEach(button => button.classList.toggle("is-queued", button.dataset.tab === tabId));
+  const select = document.getElementById("mobileTabSelect");
+  if (select) select.value = tabId;
+  const note = document.querySelector("#connectionSyncStatus [data-load-next]");
+  if (note) note.textContent = `${getToolName(tabId)} opens as soon as your league is ready.`;
+}
+
+function openNavChoice() {
+  const tabId = navChoice;
+  navChoice = "";
+  document.querySelectorAll(".nav-btn.is-queued").forEach(button => button.classList.remove("is-queued"));
+  if (tabId) document.querySelector(`.sidebar .nav-btn[data-tab="${tabId}"]`)?.click();
+}
+
+function showSavedDuringSync(show) {
+  document.documentElement.classList.toggle("sync-shows-saved", show);
+  document.getElementById("mainContent").inert = show;
+}
+
+function setLoadProgress(step, text) {
+  document.querySelectorAll("[data-load-text]").forEach(element => { element.textContent = text; });
+  document.querySelectorAll("[data-load-bar]").forEach(element => { element.style.transform = `scaleX(${step / LOAD_STEPS})`; });
+  document.querySelectorAll("[data-load-step]").forEach(element => { element.textContent = `Step ${step} of ${LOAD_STEPS}`; });
+}
+
+// Lets the browser draw the latest progress before a long calculation. Hidden tabs do not draw, so the timer also resolves.
+function paintProgress() {
+  return new Promise(resolve => {
+    const timer = setTimeout(resolve, 60);
+    requestAnimationFrame(() => setTimeout(() => { clearTimeout(timer); resolve(); }, 0));
+  });
+}
+
+async function withLoadStrip(text, work) {
+  const strip = document.getElementById("loadStrip");
+  loadStripDepth++;
+  strip.querySelector("[data-strip-text]").textContent = text;
+  strip.hidden = false;
+  try {
+    await paintProgress();
+    return await work();
+  } finally {
+    if (!--loadStripDepth) strip.hidden = true;
+  }
+}
+
 let connectionSyncBusy = false;
 let connectionSyncMinHeight = "";
 let connectionTransaction = null;
@@ -841,10 +907,19 @@ function beginConnectionSync() {
   if (!loading) {
     loading = document.createElement("div");
     loading.id = "connectionSyncStatus";
+    loading.className = "load-panel";
     loading.setAttribute("role", "status");
-    loading.textContent = "Syncing your league. Loading rosters and matchups...";
+    loading.innerHTML = `<span class="load-spinner" aria-hidden="true"></span><h2>Loading your league</h2><p data-load-text>Connecting...</p>
+      <div class="load-track" aria-hidden="true"><span data-load-bar></span></div><small data-load-step></small>
+      <p class="load-next" data-load-next></p><p class="load-slow" data-load-slow></p>`;
     main.append(loading);
   }
+  setLoadProgress(1, "Getting players and the NFL schedule...");
+  showSavedDuringSync(resumingReloadWorkspace && !navChoice);
+  loadSlowTimer = setTimeout(() => {
+    const slow = loading.querySelector("[data-load-slow]");
+    if (slow) slow.textContent = "This is taking longer than usual, but it is still working. You don't need to refresh.";
+  }, 10000);
   document.documentElement.classList.add("connection-syncing");
   document.getElementById("providerSelect").disabled = true;
   document.getElementById("usernameInput").readOnly = true;
@@ -888,6 +963,8 @@ function endConnectionSync() {
   }
   connectionTransaction = null;
   connectionSyncBusy = false;
+  clearTimeout(loadSlowTimer);
+  showSavedDuringSync(false);
   const main = document.getElementById("mainContent");
   main.style.minHeight = connectionSyncMinHeight;
   main.removeAttribute("aria-busy");
@@ -900,6 +977,7 @@ function endConnectionSync() {
   renderDataFreshness();
   window.FFOUsage?.mountConnectionChoices();
   if (transaction?.committed) saveReloadWorkspace();
+  if (!bootingWorkspace) openNavChoice();
 }
 
 function finishConnection() {
@@ -1643,6 +1721,13 @@ function getGameDaySummary() {
   return `${locked} game${locked === 1 ? "" : "s"} locked${upcoming ? ` · next kickoff ${new Date(upcoming.kickoff).toLocaleString(undefined, { timeZoneName: "short" })}` : ""}`;
 }
 
+// Date formatting is slow and lineup models ask for the same few kickoffs thousands of times.
+const kickoffLabels = new Map();
+function formatKickoff(kickoff) {
+  if (!kickoffLabels.has(kickoff)) kickoffLabels.set(kickoff, new Date(kickoff).toLocaleString(undefined, { timeZoneName: "short" }));
+  return kickoffLabels.get(kickoff);
+}
+
 function getPlayerGameDayStatus(player) {
   if (player?.isDemo) return { status: "unknown", label: "Fictional player", locked: false };
   if (!player?.team || player.team === "FA") return { status: "unknown", label: "Kickoff unknown", locked: false };
@@ -1651,7 +1736,7 @@ function getPlayerGameDayStatus(player) {
   if (game.status === "final") return { ...game, label: "Final", locked: true };
   if (game.status === "live") return { ...game, label: "Live", locked: true };
   if (game.status === "locked" || (game.kickoff && Date.now() >= game.kickoff)) return { ...game, status: "locked", label: "Locked", locked: true };
-  const kickoffLabel = game.kickoff ? new Date(game.kickoff).toLocaleString(undefined, { timeZoneName: "short" }) : "Scheduled";
+  const kickoffLabel = game.kickoff ? formatKickoff(game.kickoff) : "Scheduled";
   return { ...game, label: `Kickoff ${kickoffLabel}`, locked: false };
 }
 
@@ -2011,7 +2096,7 @@ function targetPlayerFromSos(playerId, pos) {
   const ownerIdx = state.managers.findIndex(m => m.players.includes(playerId));
   const myIdx = parseInt(document.getElementById("tradeTeamA")?.value || "0", 10);
   if (ownerIdx >= 0 && ownerIdx !== myIdx) openTradeInBuilder([], [playerId], myIdx, ownerIdx);
-  else { renderTradeFinder(); switchTradeMode(2); }
+  else switchTradeMode(2);
 }
 
 function openMatchupInSimulator(rosterIdA, rosterIdB) {
@@ -2175,11 +2260,15 @@ function assignLineupPlayersToSlots(slots, candidates) {
   const maxWeight = Math.max(0, ...weights);
   const ineligibleCost = maxWeight + 1000000;
   const emptySlotCost = maxWeight + 0.000001;
-  const cost = (row, column) => {
-    if (column >= players.length) return emptySlotCost;
-    if (!isPosEligible(players[column].m.position, slots[row])) return ineligibleCost;
-    return maxWeight - weights[column];
-  };
+  // Looked up many times per lineup, so work each cost out once.
+  const costs = slots.map(slot => {
+    const eligible = new Map();
+    const row = players.map(({ m }, column) => {
+      if (!eligible.has(m.position)) eligible.set(m.position, isPosEligible(m.position, slot));
+      return eligible.get(m.position) ? maxWeight - weights[column] : ineligibleCost;
+    });
+    return row.concat(new Array(rowCount).fill(emptySlotCost));
+  });
 
   const rowPotential = new Array(rowCount + 1).fill(0);
   const columnPotential = new Array(columnCount + 1).fill(0);
@@ -2198,7 +2287,7 @@ function assignLineupPlayersToSlots(slots, candidates) {
       let nextColumn = 0;
       for (let column = 1; column <= columnCount; column++) {
         if (visited[column]) continue;
-        const reducedCost = cost(currentRow - 1, column - 1) - rowPotential[currentRow] - columnPotential[column];
+        const reducedCost = costs[currentRow - 1][column - 1] - rowPotential[currentRow] - columnPotential[column];
         if (reducedCost < minReducedCost[column]) {
           minReducedCost[column] = reducedCost;
           previousColumn[column] = currentColumn;
@@ -2460,6 +2549,7 @@ async function fetchWeeklyProjections() {
   const isCurrent = () => version === weeklyProjectionLoadVersion && week === state.week &&
     String(seas) === String(state.activeLeague?.season || state.season) && leagueKey === getLeagueRecordsKey();
   setStatus(`Syncing Week ${week} projections...`);
+  setLoadProgress(3, `Getting Week ${week} projections...`);
   try {
     const data = await fetchJson(`https://api.sleeper.app/v1/projections/nfl/regular/${seas}/${week}`);
     if (!isCurrent()) return;
@@ -2506,6 +2596,7 @@ async function syncUserAccount({ leagueKey = "", season = state.season } = {}) {
   try {
     await ensureFootballData();
     setStatus("Connecting account...");
+    setLoadProgress(2, "Finding your leagues...");
     const uObj = await fetchJson(`https://api.sleeper.app/v1/user/${encodeURIComponent(u)}`);
     if (!uObj || !uObj.user_id) { markDataSource("account", new Error("Account not found.")); setStatus("Account not found."); window.FFOUsage?.track("connect_failure", { provider: "sleeper" }); return; }
     const lgs = await fetchJson(`https://api.sleeper.app/v1/user/${uObj.user_id}/leagues/nfl/${season}`);
@@ -2794,6 +2885,7 @@ async function syncEspnAccount({ leagueKey = "", season = state.season } = {}) {
   setStatus(`Connecting to ${leagueIds.length} ESPN league${leagueIds.length === 1 ? "" : "s"}...`);
   try {
     await ensureFootballData();
+    setLoadProgress(2, "Getting your ESPN league...");
     const leagues = await Promise.all(leagueIds.map(async leagueId => {
       const data = await fetchEspnLeague(leagueId, season);
       const settings = data.settings || {};
@@ -3035,6 +3127,8 @@ async function loadEspnLeague(idx) {
   document.getElementById("simTeamA").value = "0";
   document.getElementById("simTeamB").value = String(partnerIndex);
   restoreSimSelection(0);
+  setLoadProgress(5, "Working out lineups, waivers and trades...");
+  await paintProgress();
   renderSuperlatives([]);
   renderAllViews(0);
   await buildTradeDatabase();
@@ -3086,6 +3180,8 @@ async function loadLeague(idx) {
   }
 
   await fetchWeeklyProjections();
+  setStatus("Loading rosters and matchups...");
+  setLoadProgress(4, "Getting rosters and matchups...");
   const matchupWeek = state.week;
   const matchupKey = getCurrentMatchupScoreKey(scoreLeague, matchupWeek);
   const [users, rosters, matchups, tradedPicks] = await Promise.all([
@@ -3229,6 +3325,8 @@ async function loadLeague(idx) {
   document.getElementById("simTeamB").value = partnerIdx;
   restoreSimSelection(myIdx);
 
+  setLoadProgress(5, "Working out lineups, waivers and trades...");
+  await paintProgress();
   renderSuperlatives(matchups || []);
   renderAllViews(myIdx);
   await buildTradeDatabase();
@@ -3896,6 +3994,31 @@ function isTradeDatabaseOpen() {
   return Boolean(document.getElementById("tab-trade")?.classList.contains("active")) && document.getElementById("tmode-1")?.style.display !== "none";
 }
 
+function isTradeFinderOpen() {
+  return Boolean(document.getElementById("tab-trade")?.classList.contains("active")) && document.getElementById("tmode-2")?.style.display !== "none";
+}
+
+// The finder models hundreds of packages. Keep it out of league loads and draw a waiting message first.
+let tradeFinderRenderRequest = 0;
+function scheduleTradeFinderRender() {
+  const request = ++tradeFinderRenderRequest;
+  if (!isTradeFinderOpen()) return;
+  const table = document.getElementById("finderTable");
+  table.setAttribute("aria-busy", "true");
+  table.innerHTML = '<tbody><tr><td class="draft-empty"><span class="load-spinner is-small" aria-hidden="true"></span> Looking for trades that help both teams...</td></tr></tbody>';
+  document.getElementById("finderCountLbl").textContent = "Searching...";
+  paintProgress().then(() => {
+    if (request !== tradeFinderRenderRequest) return;
+    try {
+      renderTradeFinder();
+    } catch (error) {
+      console.error("Trade Finder failed:", error);
+      document.getElementById("finderCountLbl").textContent = "0 proposals";
+      table.innerHTML = `<tbody><tr><td class="draft-empty">Could not work out trades: ${draftEscapeHtml(error.message)}. Reopen this view to retry.</td></tr></tbody>`;
+    } finally { table.setAttribute("aria-busy", "false"); }
+  });
+}
+
 async function buildTradeDatabase() {
   const request = ++tradeHistoryRequest;
   const league = state.activeLeague;
@@ -3988,10 +4111,18 @@ async function buildTradeDatabase() {
   if (request !== tradeHistoryRequest || state.activeLeague !== league) return;
   tradeHistoryStatus.loading = false;
   if (isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
-  renderTradeFinder();
+  scheduleTradeFinderRender();
 }
 
 function getGeneratedTradeIdeas(myIndex, goal) {
+  const steps = generateTradeIdeas(myIndex, goal);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+// Pauses before each target player so the page can stay responsive while ideas are modeled.
+function* generateTradeIdeas(myIndex, goal) {
   const key = JSON.stringify([myIndex, goal, state.week, state.activeLeague, state.managers.map(manager =>
     [manager.rosterId, manager.players, manager.reserve, manager.taxi]), state.managers.flatMap(manager =>
     (manager.players || []).map(id => [id, state.players[id]?.baseValue, state.players[id]?.seasonPpg,
@@ -3999,9 +4130,10 @@ function getGeneratedTradeIdeas(myIndex, goal) {
   if (tradeIdeasCache.key === key) return tradeIdeasCache.offers;
   const offers = [];
   const seen = new Set();
-  state.managers.forEach((partner, partnerIndex) => {
-    if (partnerIndex === myIndex) return;
-    (partner.players || []).forEach(targetId => {
+  const targets = state.managers.flatMap((partner, partnerIndex) => partnerIndex === myIndex ? [] :
+    (partner.players || []).map(targetId => ({ partner, partnerIndex, targetId })));
+  for (const [index, { partner, partnerIndex, targetId }] of targets.entries()) {
+      yield { partner, done: index, total: targets.length };
       const result = buildTargetTradeOffers(myIndex, targetId, "all", goal, true);
       (result.offers || []).forEach(offer => {
         const identity = `${partnerIndex}:${offer.giveIds.slice().sort().join(",")}|${offer.getIds.slice().sort().join(",")}`;
@@ -4010,8 +4142,7 @@ function getGeneratedTradeIdeas(myIndex, goal) {
         offers.push({ ...offer, aIds: offer.giveIds, bIds: offer.getIds, aVal: offer.value, bVal: offer.getValue,
           src: "MARKET", label: `Idea with ${partner.teamName}`, format: "Generated model comparison", involvesMyRoster: true });
       });
-    });
-  });
+  }
   offers.sort((a, b) => b.rankScore - a.rankScore);
   tradeIdeasCache = { key, offers };
   return offers;
@@ -4022,16 +4153,29 @@ function scheduleTradeDatabaseRender() {
   const table = document.getElementById("dbTable");
   table.setAttribute("aria-busy", "true");
   document.getElementById("dbStatus").textContent = "Generating roster ideas and reviewing both teams' lineup tradeoffs...";
-  setTimeout(() => {
+  setTimeout(async () => {
     if (request !== tradeDatabaseRenderRequest) return;
     try {
+      const myIndex = parseInt(document.getElementById("tradeTeamA")?.value || "0", 10);
+      if (state.managers[myIndex] && document.getElementById("dbSrcFilter").value !== "LEAGUE") {
+        const steps = generateTradeIdeas(myIndex, document.getElementById("dbGoal").value);
+        let pausedAt = performance.now();
+        for (let step = steps.next(); !step.done; step = steps.next()) {
+          if (performance.now() - pausedAt < 40) continue;
+          const { partner, done, total } = step.value;
+          document.getElementById("dbStatus").textContent = `Checking trades with ${partner.teamName}... ${Math.round(done / total * 100)}% done`;
+          await new Promise(resolve => setTimeout(resolve, 0));
+          if (request !== tradeDatabaseRenderRequest || !isTradeDatabaseOpen()) return;
+          pausedAt = performance.now();
+        }
+      }
       renderTradeDatabase();
     } catch (error) {
       console.error("Trade Database generation failed:", error);
       document.getElementById("dbStatus").textContent = `Could not generate trade ideas: ${error.message}. Retry Refresh or refresh league data.`;
       table.replaceChildren();
     } finally {
-      table.setAttribute("aria-busy", "false");
+      if (request === tradeDatabaseRenderRequest) table.setAttribute("aria-busy", "false");
     }
   }, 0);
 }
@@ -7969,7 +8113,7 @@ window.openTrackedLeague = async function openTrackedLeague({ provider, leagueId
     if (!ok || index < 0) return false;
   } else if (state.activeLeague !== state.leagues[index]) {
     document.getElementById("leagueSelect").value = String(index);
-    await loadLeague(index);
+    await withLoadStrip(`Loading ${state.leagues[index].name}...`, () => loadLeague(index));
   }
   if (teamId) {
     const teamSelect = document.getElementById("teamSelect");
@@ -10081,7 +10225,7 @@ function renderAllViews(teamIdx) {
   renderDecisionDataStatus();
   renderRosterTab(teamIdx); renderPowerTab();
   renderTradeBuilderSide(true); renderTradeBuilderSide(false);
-  updateTradeEvaluation(); renderTradeTargets(); renderTradeFinder();
+  updateTradeEvaluation(); renderTradeTargets(); scheduleTradeFinderRender();
   if (isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   renderOptimizerTab(teamIdx); renderWaiversTab();
   renderMatchupSim(); drawSingleAnalyticsChart();
@@ -10292,6 +10436,7 @@ function bindControlEvents() {
     syncUserAccount();
   });
   document.getElementById("mobileTabSelect")?.addEventListener("change", e => {
+    rememberNavChoice(e.target.value);
     document.querySelector(`.nav-btn[data-tab="${e.target.value}"]`)?.click();
   });
   document.getElementById("gmInboxFilter")?.addEventListener("change", () => { gmInboxExpanded = false; renderGMInbox(); });
@@ -10380,7 +10525,8 @@ function bindControlEvents() {
   });
   document.getElementById("usernameInput")?.addEventListener("input", rememberConnectionFields);
   document.getElementById("leagueSelect")?.addEventListener("change", async e => {
-    await loadLeague(parseInt(e.target.value, 10));
+    const league = state.leagues[parseInt(e.target.value, 10)];
+    await withLoadStrip(`Loading ${league?.name || "your league"}...`, () => loadLeague(parseInt(e.target.value, 10)));
     if (document.getElementById("tab-inbox")?.classList.contains("active")) await renderGMInbox();
     if (document.getElementById("inboxRecap")?.open) renderLeagueNewsletter();
   });
@@ -10401,7 +10547,7 @@ function bindControlEvents() {
     renderTradeBuilderSide(true);
     updateTradeEvaluation();
     renderTradeTargets();
-    renderRosterTab(idx); renderOptimizerTab(idx); renderWaiversTab(); renderSosTab(); renderTradeFinder(); renderDraftRoom(); buildTradeDatabase();
+    renderRosterTab(idx); renderOptimizerTab(idx); renderWaiversTab(); renderSosTab(); scheduleTradeFinderRender(); renderDraftRoom(); buildTradeDatabase();
     if (document.getElementById("inboxRecap")?.open) renderLeagueNewsletter();
     if (document.getElementById("tab-intel")?.classList.contains("active")) renderLeagueIntelTab();
     if (document.getElementById("tab-inbox")?.classList.contains("active")) renderGMInbox();
@@ -10417,7 +10563,7 @@ function bindControlEvents() {
     renderInboxScoreboard();
     syncLiveEspnSchedule();
     renderSosTab();
-    if (state.activeLeague) await loadLeague(document.getElementById("leagueSelect").value);
+    if (state.activeLeague) await withLoadStrip(`Loading Week ${state.week}...`, () => loadLeague(document.getElementById("leagueSelect").value));
     if (document.getElementById("tab-opt")?.classList.contains("active")) {
       await refreshGameDaySchedule(true);
       renderOptimizerTab(parseInt(document.getElementById("teamSelect")?.value || "0", 10));
@@ -10708,7 +10854,8 @@ async function resumeReloadWorkspace(backup) {
     if (index >= 0) backup.ui.teamIndex = index;
     if (selection && /^tab-[a-z-]+$/.test(selection.tab) && document.getElementById(selection.tab)?.classList.contains("tab-page")) backup.ui.tab = selection.tab;
     applyWorkspaceSnapshot(structuredClone(backup));
-    if (backup.snapshot.provider !== "yahoo" && !backup.snapshot.activeLeague.isDemo) {
+    document.documentElement.classList.remove("league-booting");
+    if (backup.snapshot.provider !== "yahoo" && !backup.snapshot.activeLeague.isDemo) await withLoadStrip("Showing your saved league. Updating it now...", async () => {
       try {
         await initApp(true, false, true);
         const account = document.getElementById("usernameInput").value.trim();
@@ -10728,13 +10875,13 @@ async function resumeReloadWorkspace(backup) {
         const teamIndex = state.managers.findIndex(manager => String(manager.rosterId) === selectedRoster);
         document.getElementById("teamSelect").value = String(teamIndex >= 0 ? teamIndex : 0);
         document.getElementById("teamSelect").dispatchEvent(new Event("change"));
-        activateTab(backup.ui.tab);
+        activateTab(navChoice || backup.ui.tab);
       } catch (error) {
         applyWorkspaceSnapshot(structuredClone(backup));
         const banner = document.getElementById("workspaceSnapshotBanner");
         banner.textContent += ` Current provider refresh failed: ${error.message}`;
       }
-    }
+    });
   } finally { resumingReloadWorkspace = false; }
 }
 
@@ -10980,8 +11127,12 @@ function applyToolDeepLink() {
 }
 
 function finishBootWorkspace() {
+  bootingWorkspace = true;
   return bootWorkspace().finally(() => {
-    applyToolDeepLink();
+    bootingWorkspace = false;
+    document.documentElement.classList.remove("league-booting");
+    if (navChoice && !connectionSyncBusy) openNavChoice();
+    else if (!navChoice) applyToolDeepLink();
     renderConnectionLayout();
   });
 }

@@ -24,6 +24,16 @@
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
   <link rel="stylesheet" href="styles.css?v=20261231-pickup-planner-1" />
+  <script>
+    // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
+    try {
+      const query = new URLSearchParams(location.search);
+      if (localStorage.getItem("fantasy-front-office:reload-selection:v1") && !["resume", "user", "league", "provider"].some(key => query.has(key))) {
+        document.documentElement.classList.add("league-booting");
+        setTimeout(() => document.documentElement.classList.remove("league-booting"), 20000);
+      }
+    } catch {}
+  </script>
 </head>
 <body>
 
@@ -134,6 +144,7 @@
   </nav>
 
   <main id="mainContent" class="content-stack" tabindex="-1" aria-label="Current tool">
+    <div id="bootStatus" class="load-panel" role="status"><span class="load-spinner" aria-hidden="true"></span><h2>Opening your league</h2><p>Getting your saved copy...</p></div>
     <div id="contextBar" class="context-bar" hidden>
       <div id="ctxLeagues" class="ctx-leagues" role="group" aria-label="Switch league"></div>
       <div class="ctx-fields">
@@ -1204,6 +1215,7 @@
   </nav>
 </footer>
 
+<div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
 <script src="pwa.js?v=20261231-pickup-planner-1"></script>
 <script src="monetization-config.js?v=20261231-pickup-planner-1"></script>
