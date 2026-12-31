@@ -33,6 +33,14 @@ button:active { transform:translateY(1px); }
 .header-status-group #statusLabel { max-width:min(48vw,560px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .header-more { display:none; }
 .header-utility-items { display:flex; align-items:center; gap:8px; }
+.public-tools { max-width:860px; margin-bottom:14px; }
+.public-tools h3 { margin:0 0 8px; font-size:15px; }
+.public-tools-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.public-tools-list button { min-height:44px; padding:12px 14px; display:flex; flex-direction:column; gap:3px; text-align:left; font:inherit; color:var(--text-main); background:var(--bg-panel); border:1px solid var(--accent); border-radius:12px; cursor:pointer; }
+.public-tools-list span { font-size:13px; color:var(--text-muted); }
+.public-cta { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+.public-cta[hidden] { display:none; }
+.public-cta p { flex:1 1 280px; margin:0; font-size:14px; }
 .connection-preview { padding:10px 0; color:var(--text-muted); font-size:13px; }
 .connection-preview summary { cursor:pointer; color:var(--accent); min-height:32px; }
 .connection-preview img, .landing-preview img { width:100%; height:auto; border-radius:12px; }
