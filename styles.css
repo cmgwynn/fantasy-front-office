@@ -2081,15 +2081,18 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 #tab-cards [hidden] { display:none; }
 #tab-cards .comparison-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
 #cardsResults { margin:16px 0; }
-#cardsResults .backfield-pair { grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr)); }
+/* Never more than two columns, so a game's two cards always fill the row. Games showing one team share a row. */
+.cards-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,max(360px,calc(50% - 6px))),1fr)); gap:28px 12px; }
+.cards-grid .backfield-game { display:flex; flex-direction:column; min-width:0; }
+.cards-grid .backfield-game.is-wide { grid-column:1 / -1; }
+.cards-grid .backfield-pair { flex:1; }
 #tab-cards .cards-layout { grid-auto-columns:auto; } #tab-cards .cards-layout button { padding:6px 16px; }
-#cardsResults .backfield-game + .backfield-game { margin-top:28px; }
 #cardsResults .backfield-players .rank-tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
 #cardsResults .backfield-players .role-tag { margin-top:0; }
 #cardsResults .backfield-players .is-mine .rank-owner { background:var(--accent); color:var(--bg-base); }
 #tab-cards .comparison-controls label:only-child, #tab-cards .comparison-controls label:has(+ [hidden]) { grid-column:1 / -1; }
 #cardsResults .rank-list li.is-mine .downfield-stats > div:not(.downfield-few) { background:var(--bg-panel); }
-#cardsResults .rank-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr)); align-items:start; }
+#cardsResults .rank-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr)); align-items:start; }
 #cardsResults .rank-list li { flex-wrap:wrap; }
 #cardsResults .rank-list .downfield-stats, #cardsResults .rank-list details { flex:1 1 100%; margin:0; }
 #cardsResults .rank-list details p { margin:4px 0 0; color:var(--text-muted); font-size:12px; line-height:1.5; }

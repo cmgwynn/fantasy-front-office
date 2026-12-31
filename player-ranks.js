@@ -101,7 +101,7 @@
     const order = game => Math.min(...rows.filter(row => [game.away, game.home].includes(row.team)).map(row => row.rank + (row.mine ? 0 : 1000)));
     let games = data.games.filter(game => rows ? codes.has(game.away) || codes.has(game.home) : !team || [game.away, game.home].includes(team));
     if (rows) games = games.map(game => [order(game), game]).sort((a, b) => a[0] - b[0]).map(([, game]) => game);
-    const html = games.slice(0, limit).map(game => {
+    const sections = games.slice(0, limit).map(game => {
       const weather = position === "RB" ? null : weatherNote(game, position);
       const pair = [game.away, game.home].filter(code => !rows || codes.has(code)).map(code => {
         const summary = cards.summarize(data, code, lookup), notes = weather ? [weather.text] : [];
@@ -114,9 +114,16 @@
         const options = { notes, extras: player => found.get(player) };
         return position === "RB" ? cards.cardHtml(data, summary, hasLeague, options) : cards.positionCardHtml(data, summary, hasLeague, position, options);
       });
-      return `<section class="backfield-game">${gameHeading(game)}<div class="backfield-pair">${pair.join("")}</div></section>`;
-    }).join("");
-    return `${note ? `<p class="comparison-note">${escape(note)}</p>` : ""}${html || `<p class="comparison-note">No ${TITLES[position].toLowerCase()} to show.</p>`}${
+      return { cards: pair.length, html: wide => `<section class="backfield-game${wide ? " is-wide" : ""}">${gameHeading(game)}<div class="backfield-pair">${pair.join("")}</div></section>` };
+    });
+    // Two games that each show one team share a row, so the next one moves up beside the first.
+    const html = [];
+    while (sections.length) {
+      const section = sections.shift(), partner = section.cards === 1 ? sections.findIndex(item => item.cards === 1) : -1;
+      html.push(section.html(partner < 0));
+      if (partner >= 0) html.push(sections.splice(partner, 1)[0].html(false));
+    }
+    return `${note ? `<p class="comparison-note">${escape(note)}</p>` : ""}${html.length ? `<div class="cards-grid">${html.join("")}</div>` : `<p class="comparison-note">No ${TITLES[position].toLowerCase()} to show.</p>`}${
       games.length > limit ? `<button type="button" class="btn-builder-action" data-cards-more>Show ${Math.min(6, games.length - limit)} more games</button>` : ""}`;
   }
 
