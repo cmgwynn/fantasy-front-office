@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#1A2421" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Fantasy FO" />
@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-next-moves-1" />
+  <link rel="stylesheet" href="styles.css?v=20261231-phone-bar-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -66,6 +66,13 @@
   <a class="skip-to-tool" href="#mainContent">Skip to current tool</a>
   <nav class="sidebar" aria-label="Main navigation">
     <div class="sidebar-heading"><span>Front Office</span><small>Your league, organized.</small></div>
+    <div class="phone-tabs">
+      <button type="button" class="phone-tab" data-phone-tab="tab-inbox"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5M5 5h14l2 8v6H3v-6z"/></svg>Inbox</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-intel"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9m5 10V5m6 14v-8m5 8V7"/></svg>Gameday</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-opt"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Lineup</button>
+      <button type="button" class="phone-tab" data-phone-tab="tab-waiver"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Pickups</button>
+      <span class="phone-tab phone-tab-all" aria-hidden="true"><svg class="nav-icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>All tools</span>
+    </div>
     <label class="mobile-nav-label" for="mobileTabSelect">VIEW</label>
     <select id="mobileTabSelect" class="mobile-nav-select" aria-label="Navigate to section">
       <option value="tab-inbox">GM Inbox</option>
@@ -1276,29 +1283,29 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-next-moves-1"></script>
-<script src="monetization-config.js?v=20261231-next-moves-1"></script>
-<script src="data-fetch.js?v=20261231-next-moves-1"></script>
-<script src="scoring.js?v=20261231-next-moves-1"></script>
-<script src="demo-league.js?v=20261231-next-moves-1"></script>
-<script src="league-records.js?v=20261231-next-moves-1"></script>
-<script src="season-wrapped.js?v=20261231-next-moves-1"></script>
-<script src="workspace-backup.js?v=20261231-next-moves-1"></script>
-<script src="playoff-simulator.js?v=20261231-next-moves-1"></script>
-<script src="weekly-matchups.js?v=20261231-next-moves-1"></script>
-<script src="backfield-cards.js?v=20261231-next-moves-1"></script>
-<script src="downfield-cards.js?v=20261231-next-moves-1"></script>
-<script src="player-ranks.js?v=20261231-next-moves-1"></script>
-<script src="analytics-chart.js?v=20261231-next-moves-1"></script>
-<script src="share-cards.js?v=20261231-next-moves-1"></script>
-<script src="feedback.js?v=20261231-next-moves-1"></script>
-<script src="playoff-push.js?v=20261231-next-moves-1"></script>
-<script src="pickup-planner.js?v=20261231-next-moves-1"></script>
-<script src="waiver-day.js?v=20261231-next-moves-1"></script>
-<script src="league-schedule.js?v=20261231-next-moves-1"></script>
-<script src="usage-metrics.js?v=20261231-next-moves-1"></script>
-<script src="app.js?v=20261231-next-moves-1"></script>
-<script src="release-updates.js?v=20261231-next-moves-1"></script>
-<script src="gameday.js?v=20261231-next-moves-1"></script>
+<script src="pwa.js?v=20261231-phone-bar-1"></script>
+<script src="monetization-config.js?v=20261231-phone-bar-1"></script>
+<script src="data-fetch.js?v=20261231-phone-bar-1"></script>
+<script src="scoring.js?v=20261231-phone-bar-1"></script>
+<script src="demo-league.js?v=20261231-phone-bar-1"></script>
+<script src="league-records.js?v=20261231-phone-bar-1"></script>
+<script src="season-wrapped.js?v=20261231-phone-bar-1"></script>
+<script src="workspace-backup.js?v=20261231-phone-bar-1"></script>
+<script src="playoff-simulator.js?v=20261231-phone-bar-1"></script>
+<script src="weekly-matchups.js?v=20261231-phone-bar-1"></script>
+<script src="backfield-cards.js?v=20261231-phone-bar-1"></script>
+<script src="downfield-cards.js?v=20261231-phone-bar-1"></script>
+<script src="player-ranks.js?v=20261231-phone-bar-1"></script>
+<script src="analytics-chart.js?v=20261231-phone-bar-1"></script>
+<script src="share-cards.js?v=20261231-phone-bar-1"></script>
+<script src="feedback.js?v=20261231-phone-bar-1"></script>
+<script src="playoff-push.js?v=20261231-phone-bar-1"></script>
+<script src="pickup-planner.js?v=20261231-phone-bar-1"></script>
+<script src="waiver-day.js?v=20261231-phone-bar-1"></script>
+<script src="league-schedule.js?v=20261231-phone-bar-1"></script>
+<script src="usage-metrics.js?v=20261231-phone-bar-1"></script>
+<script src="app.js?v=20261231-phone-bar-1"></script>
+<script src="release-updates.js?v=20261231-phone-bar-1"></script>
+<script src="gameday.js?v=20261231-phone-bar-1"></script>
 </body>
 </html>
