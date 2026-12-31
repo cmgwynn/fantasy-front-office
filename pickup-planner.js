@@ -11,6 +11,8 @@
   const MIN_GAIN = 0.5;
   const MAX_MOVES = 4;
   const MAX_STASHES = 2;
+  const LASTING_ROLES = new Set(["steady", "growing", "uneven"]); // From the role labels on Player Cards.
+  const USEFUL_EDGE = 0.5;
   const STASH_EDGE = 600; // On the trade tools' scale, where a star is 6,000 or more.
   const CLOSE_CALL = 3; // Under 3 points apart, the higher projection has won only a little over half the time.
   const POOL_PER_POSITION = 20;
@@ -78,7 +80,7 @@
 
   // Players can carry future, their projected points for each week left after this one.
   // winNow: a redraft league's playoffs. Otherwise nobody worth more than what waivers offer is ever dropped.
-  function plan({ slots, team, opponent = null, pool, rosterLimit = Infinity, minGain = MIN_GAIN, maxMoves = MAX_MOVES, winNow = false, longTerm = false }) {
+  function plan({ slots, team, opponent = null, pool, rosterLimit = Infinity, minGain = MIN_GAIN, maxMoves = MAX_MOVES, winNow = false, longTerm = false, playoffs = winNow }) {
     const issue = unavailableReason(team, pool);
     if (issue) return { issue, moves: [] };
     const locked = lockedStarters(team);
@@ -105,16 +107,23 @@
     const spareValue = position => spare[position]?.[SPARE_RANK - 1] || 0;
     const coreSize = slots.filter(slot => !NO_LASTING_VALUE.has(slot)).length;
     const futureWeight = winNow ? PLAYOFF_FUTURE_WEIGHT : 1;
-    const holdGain = Math.max(2, weeksLeft * MIN_GAIN);
+    const holdGain = Math.max(3, weeksLeft);
 
     function droppable(roster) {
       // Your best players, by lasting value, are never a drop, whatever this week looks like.
       const core = new Set([...roster].filter(player => !NO_LASTING_VALUE.has(player.position)).sort((a, b) => lasting(b) - lasting(a)).slice(0, coreSize));
-      return active(roster).filter(player => !player.locked && !player.unknown && !player.added && !core.has(player) && (!player.bye || NO_LASTING_VALUE.has(player.position)));
+      return active(roster).filter(player => !player.locked && !player.unknown && !player.added && !core.has(player) && !(longTerm && player.rookie) && (!player.bye || NO_LASTING_VALUE.has(player.position)));
     }
     // One kicker and one defense are enough: another replaces the one you have, unless yours cannot play this week.
     const swapOnly = (add, squad) => NO_LASTING_VALUE.has(add.position) && squad.some(player => player.position === add.position && (playable(player) || player.locked));
-    const affordable = (add, drop) => winNow || !drop || lasting(drop) <= Math.max(lasting(add), spareValue(drop.position));
+// Kickers and defenses are judged on points a game: a top one is worth more than whatever is on waivers.
+    const nth = (position, score, test = () => true) => pool.filter(player => player.position === position && !player.locked && !isOut(player) && test(player)).map(score).sort((x, y) => y - x)[SPARE_RANK - 1] || 0;
+    const memo = new Map(), once = (key, work) => memo.has(key) ? memo.get(key) : (memo.set(key, work()), memo.get(key));
+    const perGame = player => Number(player?.ppg) || 0;
+    const replaceable = (drop, add) => perGame(drop) <= USEFUL_EDGE + Math.max(add?.position === drop.position ? perGame(add) : 0, once(`ppg${drop.position}`, () => nth(drop.position, perGame)));
+    const affordable = (add, drop) => winNow || !drop || (NO_LASTING_VALUE.has(drop.position) ? replaceable(drop, add) : lasting(drop) <= Math.max(lasting(add), spareValue(drop.position)));
+    // In the playoffs a backup who projects better than waivers is cover for a late scratch.
+    const backup = drop => Boolean(drop) && playoffs && !NO_LASTING_VALUE.has(drop.position) && playable(drop) && drop.proj > USEFUL_EDGE + once(`proj${drop.position}`, () => nth(drop.position, player => player.proj, playable));
 
     // Whether a player is the teammate behind a starter who might not play.
     const covers = (before, drop) => Number(Boolean(drop) && before.filled.some(player => player && !player.locked && ["Questionable", "Doubtful"].includes(player.injury) &&
@@ -132,7 +141,7 @@
       });
       return candidates.map(add => {
         const swap = swapOnly(add, squad);
-        const tries = drops.filter(drop => swap ? drop?.position === add.position : affordable(add, drop)).map(drop => {
+        const tries = drops.filter(drop => (!swap || drop?.position === add.position) && affordable(add, drop) && !(longTerm && backup(drop))).map(drop => {
           const gain = now(add, playable(add) && add.injury !== "Doubtful" ? add.proj : 0, drop), rest = sum(future.map(week => week(add, drop)));
           return { add, drop, gain, season: gain + rest, score: gain + rest * futureWeight };
         });
@@ -141,12 +150,12 @@
         const best = Math.max(...tries.map(item => item.score));
         // Among drops that cost nothing, keep a doubtful starter's teammate, then let go of the least valuable player.
         return tries.filter(item => item.score > best - 0.05)
-          .sort((a, b) => covers(before, a.drop) - covers(before, b.drop) || lasting(a.drop || {}) - lasting(b.drop || {}) || (a.drop?.proj ?? 0) - (b.drop?.proj ?? 0))[0];
+          .sort((a, b) => covers(before, a.drop) - covers(before, b.drop) || backup(a.drop) - backup(b.drop) || lasting(a.drop || {}) - lasting(b.drop || {}) || (a.drop?.proj ?? 0) - (b.drop?.proj ?? 0))[0];
       }).filter(item => item && item.score >= minGain && (item.gain >= minGain || (item.gain > -0.05 && item.season >= holdGain && !NO_LASTING_VALUE.has(item.add.position))))
         .sort((a, b) => b.score - a.score);
     };
 
-    const candidatesByValue = longTerm ? pool.filter(player => !player.locked && !isOut(player) && !NO_LASTING_VALUE.has(player.position)).sort((a, b) => lasting(b) - lasting(a)).slice(0, POOL_PER_POSITION * 2) : [];
+    const candidatesByValue = longTerm ? pool.filter(player => !player.locked && !isOut(player) && !NO_LASTING_VALUE.has(player.position)).sort((a, b) => lasting(b) - lasting(a)).slice(0, POOL_PER_POSITION * 5) : [];
     const moves = [];
     // What each free agent would add as the only move. Downfield and Backfield Cards show these.
     let singles = null;
@@ -176,15 +185,23 @@
     // Leagues that keep players: a free agent worth clearly more than your least valuable player, even if they never start this year.
     for (let count = 0; longTerm && moves.length < maxMoves && count < MAX_STASHES; count++) {
       const room = active(roster).length < rosterLimit;
-      const drop = room ? null : droppable(roster).filter(player => !NO_LASTING_VALUE.has(player.position) && !covers(before, player)).sort((a, b) => lasting(a) - lasting(b))[0];
-      if (!room && !drop) break;
       const held = position => roster.filter(player => player.position === position);
-      const add = candidatesByValue.find(player => !roster.some(own => own.id === player.id) && lasting(player) >= Math.max(STASH_EDGE, 1.5 * lasting(drop || {}), lasting(drop || {}) + STASH_EDGE) &&
-        held(player.position).filter(own => lasting(own) >= lasting(player)).length < slots.filter(slot => eligible(player.position, slot)).length);
+      const playing = new Set(before.filled.filter(Boolean).map(player => player.id));
+      // A spare kicker or defense goes first unless waivers have nothing as good. Then the least valuable player without a real role.
+      const spareParts = player => NO_LASTING_VALUE.has(player.position) && !playing.has(player.id) && replaceable(player) && held(player.position).some(other => playing.has(other.id));
+      const drop = room ? null : droppable(roster).filter(player => NO_LASTING_VALUE.has(player.position) ? spareParts(player) : !covers(before, player) && !backup(player) && !["steady", "growing"].includes(player.role?.role))
+        .sort((a, b) => lasting(a) - lasting(b) || perGame(a) - perGame(b))[0];
+      if (!room && !drop) break;
+      // Enough is your starters at quarterback, one more at tight end, and every slot they fit at running back and receiver.
+      const enough = position => slots.filter(slot => position === "TE" ? slot === "TE" : position === "QB" ? slot === "QB" || slot === "SUPER_FLEX" : eligible(position, slot)).length + (position === "TE" ? 1 : 0);
+      const hasRole = player => player.position === "QB" ? player.proj >= 10 : LASTING_ROLES.has(player.role?.role);
+      const add = candidatesByValue.find(player => !roster.some(own => own.id === player.id) && hasRole(player) && lasting(player) >= Math.max(1.5 * lasting(drop || {}), lasting(drop || {}) + STASH_EDGE) &&
+        held(player.position).filter(own => lasting(own) >= lasting(player)).length < enough(player.position));
       if (!add) break;
       const kept = roster.filter(player => player !== drop), after = lineup(kept);
       if (after.total < before.total - 0.05) break;
-      moves.push({ add, drop, gain: 0, season: 0, kind: "stash", slot: "", replaces: null, backups: [], value: lasting(add), dropValue: drop ? lasting(drop) : 0 });
+      moves.push({ add, drop, gain: 0, season: 0, kind: "stash", slot: "", replaces: null, backups: [], value: lasting(add), dropValue: drop ? lasting(drop) : 0,
+        behind: add.position === "RB" ? roster.find(own => own.position === "RB" && own.team === add.team) || null : null });
       roster = kept.concat({ ...add, added: true });
       before = lineup(roster);
     }
@@ -259,13 +276,35 @@
     return Math.max(0, scored ?? (stats ? getSleeperBaselineProjection(stats, entry.pickup.rules)?.points : 0) ?? 0);
   };
 
+  const seasonPerGame = (id, entry, position) => {
+    const season = state.rawStats[id], games = Number(season?.gp) || 0;
+    return games ? pointsFor(season, entry, position) / games : 0;
+  };
+
+  // Player Cards' role labels: is a back or receiver still getting work?
+  const roleSources = () => typeof cardFiles === "undefined" ? [] : Object.values(cardFiles);
+  const roleOf = id => roleSources().map(source => source.data?.roles?.[id]).find(Boolean) || null;
+  let rolesLoading = false;
+  function rolesReady() {
+    const waiting = Object.entries(cardFiles).filter(([, source]) => !source.data && !(source.error && Date.now() - source.failedAt < FUTURE_RETRY));
+    if (waiting.length && !rolesLoading) {
+      rolesLoading = true;
+      Promise.all(waiting.map(([key]) => loadCardFile(key, () => {}))).finally(() => {
+        rolesLoading = false;
+        future.version++;
+        document.dispatchEvent(new CustomEvent("ffo:gameday-data"));
+      });
+    }
+    return !waiting.length;
+  }
+
   // The trade tools' value, from season scoring instead of one week's projection, so a bye or a bad matchup changes nothing.
   // In dynasty and keeper leagues it also counts age, and a short injury does not lower it.
   function lastingValue(id, player, entry) {
-    const { rules, slots, leagueType } = entry.pickup, season = state.rawStats[id], games = Number(season?.gp) || 0;
+    const { rules, slots, leagueType } = entry.pickup;
     const settled = leagueType > 0 || ["Questionable", "Doubtful"].includes(player.injuryStatus);
     // A player on injured reserve still belongs to their team, so they are not valued like someone out of the league.
-    const value = calcTradeValue({ ...player, isPick: false, isCurrentNfl: player.isCurrentNfl || Boolean(player.team && player.team !== "FA"), projectedPoints: 0, seasonPpg: games ? pointsFor(season, entry, player.position) / games : 0, injuryStatus: settled ? "Healthy" : player.injuryStatus },
+    const value = calcTradeValue({ ...player, isPick: false, isCurrentNfl: player.isCurrentNfl || Boolean(player.team && player.team !== "FA"), projectedPoints: 0, seasonPpg: seasonPerGame(id, entry, player.position), injuryStatus: settled ? "Healthy" : player.injuryStatus },
       { leagueType, rosterPositions: slots, scoringSettings: rules });
     // The trade value already ages running backs and receivers. Older tight ends and quarterbacks are short on years too.
     const extraYears = leagueType === 2 ? Math.max(0, (Number(player.age) || 0) - ({ TE: 28, QB: 34 }[player.position] ?? 99)) : 0;
@@ -289,6 +328,7 @@
       proj: game?.state === "post" ? Number(actual) || 0 : bye ? 0 : Math.max(0, scored ?? baseline?.points ?? 0),
       estimated: scored === null && Boolean(baseline),
       unknown: !bye && Boolean(stats) && Object.keys(stats).some(key => !/^(?:adp|gp$|gms)/.test(key)) && scored === null && !baseline,
+      ppg: seasonPerGame(id, entry, position), role: roleOf(id), rookie: player.exp === 0 && Boolean(player.name) && !NO_LASTING_VALUE.has(position),
       value: player.position ? lastingValue(id, player, entry) : 0
     };
   }
@@ -334,6 +374,9 @@
   function buildPlan(entry, data) {
     const source = entry.pickup, season = futureWeeks(entry, data);
     if (!season.ready) return { issue: "Checking the rest of your season…", pending: true, moves: [] };
+    const longTerm = source.leagueType > 0, playoffs = Boolean(entry.playoffStart) && Number(data.week) >= entry.playoffStart;
+    // Long-term pickups depend on a player's role, so wait for it.
+    if (longTerm && !rolesReady()) return { issue: "Checking player roles…", pending: true, moves: [] };
     const withFuture = player => ({ ...player, future: season.weeks.map(week => player.position ? pointsFor(week[player.id], entry, player.position) : 0) });
     const convert = team => team && { ...team, roster: team.players.map(id => toPlayer(String(id), entry, data)) };
     const owned = new Set(entry.rostered);
@@ -350,16 +393,19 @@
     }
     const me = convert(source.me);
     me.roster = me.roster.map(withFuture);
-    const longTerm = source.leagueType > 0;
-    const winNow = !longTerm && Boolean(entry.playoffStart) && Number(data.week) >= entry.playoffStart;
-    return { ...plan({ slots: source.slots, team: me, opponent: convert(source.opp), pool, rosterLimit: source.rosterLimit, winNow, longTerm }), longTerm, seasonMissing: season.failed };
+    const winNow = !longTerm && playoffs;
+    return { ...plan({ slots: source.slots, team: me, opponent: convert(source.opp), pool, rosterLimit: source.rosterLimit, winNow, longTerm, playoffs }), longTerm, seasonMissing: season.failed };
   }
 
   const seasonGain = (move, result) => result.weeksLeft && move.season >= MIN_GAIN ? `+${fmt(move.season)} ${result.winNow ? "through the playoffs" : "rest of season"}` : "";
 
   const whole = value => Math.round(value).toLocaleString("en-US");
   const amount = move => move.kind === "stash" ? whole(move.value - move.dropValue) : fmt(move.kind === "hold" ? move.season : move.gain);
-  const stashText = move => `A stash. Trade value ${whole(move.value)}${move.drop ? ` against ${whole(move.dropValue)}` : ""}.`;
+  const stashText = move => {
+    const work = move.add.role ? `${fmt(move.add.role.recent)} ${move.add.position === "RB" ? "carries and targets" : "targets"} a game lately` : `${fmt(move.add.ppg)} points a game`;
+    const drop = !move.drop ? "" : NO_LASTING_VALUE.has(move.drop.position) ? ` ${move.drop.name} is a spare you could replace from waivers.` : ` Trade value ${whole(move.value)} against ${whole(move.dropValue)}.`;
+    return `Long-term pickup: ${work}${move.behind ? `, in the same backfield as your ${move.behind.name}` : ""}.${drop}`;
+  };
 
   function moveCard(move, index, result) {
     const { add, drop, replaces, backups } = move;
@@ -367,7 +413,7 @@
     return `<li class="pk-move"><span class="pk-rank" aria-hidden="true">${index + 1}</span><div class="pk-body">
       <p class="pk-add"><b>Add ${esc(add.name)}</b> <small>${esc(add.position)} · ${esc(add.team)} · ${fmt(add.proj)} proj${status}</small></p>
       <p class="pk-drop">${drop ? `Drop ${esc(drop.name)} <small>${esc(drop.position)} · ${esc(drop.injury || (drop.bye ? "on bye" : `${fmt(drop.proj)} proj`))}</small>` : "You have an open roster spot, so no drop is needed."}</p>
-      <p class="pk-why">${move.kind === "stash" ? stashText(move) : move.kind === "hold" ? "For the weeks ahead, not this week's lineup." : `Start at ${esc(move.slot)}${replaces ? ` instead of ${esc(replaces.name)} (${fmt(replaces.proj)})` : ", which is empty or has no projected starter"}. Plays ${esc(kickoffLabel(add))}.${seasonGain(move, result) ? ` ${seasonGain(move, result)}.` : ""}`}</p>
+      <p class="pk-why">${move.kind === "stash" ? esc(stashText(move)) : move.kind === "hold" ? "For the weeks ahead, not this week's lineup." : `Start at ${esc(move.slot)}${replaces ? ` instead of ${esc(replaces.name)} (${fmt(replaces.proj)})` : ", which is empty or has no projected starter"}. Plays ${esc(kickoffLabel(add))}.${seasonGain(move, result) ? ` ${seasonGain(move, result)}.` : ""}`}</p>
       ${backups.length ? `<p class="pk-backup">If gone: ${backups.map(item => `${esc(item.add.name)} (+${fmt(item.gain)})`).join(", ")}</p>` : ""}
     </div><strong class="pk-gain">+${amount(move)}${move.kind === "start" ? "" : `<small>${move.kind === "hold" ? "season" : "value"}</small>`}</strong></li>`;
   }

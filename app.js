@@ -111,6 +111,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-standings") renderStandingsTab();
   if (tabId === "tab-trade" && changed && isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   if (tabId === "tab-trade" && changed) scheduleTradeFinderRender();
+  if (ROSTER_TOOLS.has(tabId)) checkRosterChanges(ROSTER_REOPEN_MS);
   if (tabId === "tab-roster") { renderRosterLineup(); renderRosterWaivers(); }
   if (tabId === "tab-waiver") { window.FFOPickups?.render(); window.FFOWaiverDay?.render(); }
   renderDecisionDataStatus();
@@ -3322,6 +3323,44 @@ async function loadEspnLeague(idx) {
   setStatus(`Imported ${league.name} from ESPN • ${state.managers.length} teams • Week ${state.week}`);
 }
 
+// Sleeper's network can hand out rosters up to ten minutes old, so ask with a changing address to see a move you just made.
+const currentRosterUrl = leagueId => `https://api.sleeper.app/v1/league/${leagueId}/rosters?t=${Date.now()}`;
+const ROSTER_CHECK_MS = 60000, ROSTER_REOPEN_MS = 10000;
+const ROSTER_TOOLS = new Set(["tab-roster", "tab-opt", "tab-waiver", "tab-inbox", "tab-cards"]);
+const rosterCheck = { at: 0, running: false };
+
+// Picks up roster moves made in Sleeper while a roster tool is open, and redraws only when something changed.
+async function checkRosterChanges(wait = ROSTER_CHECK_MS) {
+  const league = state.activeLeague, key = getLeagueRecordsKey();
+  if (document.hidden || rosterCheck.running || connectionSyncBusy || league?.provider !== "sleeper" || league.isDemo || state.workspaceSnapshot || !state.managers.length) return;
+  if (!ROSTER_TOOLS.has(document.querySelector(".tab-page.active")?.id) || Date.now() - Math.max(rosterCheck.at, state.dataFreshness.league || 0) < wait || !window.FFOUsage?.isAllowed()) return;
+  rosterCheck.running = true;
+  rosterCheck.at = Date.now();
+  try {
+    const rosters = await fetchJson(currentRosterUrl(league.leagueId));
+    if (!Array.isArray(rosters) || state.activeLeague !== league || getLeagueRecordsKey() !== key || connectionSyncBusy) return;
+    let changed = false;
+    rosters.forEach(row => {
+      const manager = state.managers.find(item => String(item.rosterId) === String(row.roster_id));
+      if (!manager) return;
+      ["players", "starters", "reserve", "taxi"].forEach(field => {
+        const next = row[field] || [];
+        // Sleeper does not keep a fixed order for players, only for starters.
+        const list = ids => (field === "starters" ? ids : [...ids].sort()).join();
+        if (list(next) !== list(manager[field] || [])) { manager[field] = next; changed = true; }
+      });
+    });
+    markDataSource("league");
+    if (!changed) return;
+    renderAllViews(Number(document.getElementById("teamSelect")?.value || 0));
+    if (document.getElementById("tab-inbox")?.classList.contains("active")) renderGMInbox();
+  } catch (error) {
+    console.error("Roster check failed:", error);
+  } finally {
+    rosterCheck.running = false;
+  }
+}
+
 async function loadLeague(idx) {
   if (state.leagues[idx] && !state.leagues[idx].isDemo && !await requestConnectedBetaAccess()) return false;
   state.activeLeague = state.leagues[idx];
@@ -3370,7 +3409,7 @@ async function loadLeague(idx) {
   const matchupKey = getCurrentMatchupScoreKey(scoreLeague, matchupWeek);
   const [users, rosters, matchups, tradedPicks] = await Promise.all([
     fetchJson(`https://api.sleeper.app/v1/league/${lid}/users`),
-    fetchJson(`https://api.sleeper.app/v1/league/${lid}/rosters`),
+    fetchJson(currentRosterUrl(lid)),
     fetchJson(`https://api.sleeper.app/v1/league/${lid}/matchups/${matchupWeek}`),
     fetchJson(`https://api.sleeper.app/v1/league/${lid}/traded_picks`).catch(() => [])
   ]);
@@ -10326,6 +10365,7 @@ Object.values(cardFiles).forEach(source => Object.assign(source, { data: null, l
 const playerCards = { view: "RB", layout: "CARDS", limit: 24, lookup: () => null, hasLeague: false };
 const cardViewFiles = view => view === "RB" ? ["backfields"] : view === "TEAM" ? ["backfields", "downfield"] : ["downfield"];
 let cardLeaguesRequestedAt = 0;
+let rosterMismatchAt = 0, rosterMismatch = null;
 
 function loadCardFile(key, onDone) {
   const source = cardFiles[key];
@@ -10363,8 +10403,17 @@ function getCardPickupPlan(manager, week) {
   const entry = gameday.data.leagues.find(item => item.key === `sleeper:${league.leagueId}`);
   if (!entry?.pickup) return { note: entry?.error || "Add and drop advice is not available for this league." };
   if (Number(gameday.data.week) !== week) return { note: "Add and drop advice covers the current NFL week only." };
+  if (String(entry.pickup.me.rosterId) !== String(manager?.rosterId)) return { note: "Add and drop advice is for your own team. Select it above." };
   const own = new Set(entry.pickup.me.players), players = manager?.players || [];
-  if (players.length !== own.size || players.some(id => !own.has(String(id)))) return { note: "Add and drop advice is for your own team. Select it above, or refresh Waiver Planner if your roster just changed." };
+  if (players.length !== own.size || players.some(id => !own.has(String(id)))) {
+    // One of the two copies is older than your last move, so check both again. If they still differ, plan from the newest one.
+    const stale = Date.now() - rosterMismatchAt > ROSTER_CHECK_MS;
+    if (stale) {
+      rosterMismatchAt = Date.now();
+      rosterMismatch = Promise.all([checkRosterChanges(0), gameday.refresh({ force: true })]).catch(() => {}).finally(() => { rosterMismatch = null; document.dispatchEvent(new CustomEvent("ffo:gameday-data")); });
+    }
+    if (rosterMismatch) return { note: "Your roster just changed. Updating suggestions…" };
+  }
   const plan = window.FFOPickups.planLeague(entry, gameday.data);
   return { entry, plan, note: plan.issue };
 }
@@ -11760,6 +11809,7 @@ function finishBootWorkspace() {
 let lastInboxSweep = Date.now();
 function refreshVisibleFreshness() {
   if (document.hidden) return;
+  checkRosterChanges(ROSTER_REOPEN_MS);
   renderDecisionDataStatus();
   const now = Date.now();
   const expired = Object.values(readGmFeedback()).some(record => record.status === "snoozed" && record.snoozedUntil > lastInboxSweep && record.snoozedUntil <= now);
