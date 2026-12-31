@@ -9402,7 +9402,7 @@ function loadLeagueRecords() {
   const key = getLeagueRecordsKey(league);
   if (leagueRecordsLoads.has(key)) return leagueRecordsLoads.get(key);
   const teamIds = new Set(state.managers.map(manager => String(manager.rosterId)));
-  const pending = fetchLeagueRecords(league, teamIds).finally(() => {
+  const pending = fetchLeagueRecords(league, teamIds, { playoffs: true }).finally(() => {
     leagueRecordsLoads.delete(key);
     if (getLeagueRecordsKey() === key) renderLeagueRecords();
   });
@@ -9411,7 +9411,7 @@ function loadLeagueRecords() {
   return pending;
 }
 
-async function fetchLeagueRecords(league, teamIds) {
+async function fetchLeagueRecords(league, teamIds, { playoffs: includePlayoffs = false } = {}) {
   const key = getLeagueRecordsKey(league);
   try {
     if (league.provider === "espn") {
@@ -9456,14 +9456,14 @@ async function fetchLeagueRecords(league, teamIds) {
     }
     // Records stay regular season only. The weekly recap also covers completed playoff weeks.
     const playoffs = [];
-    await Promise.all(Array.from({ length: Math.max(0, completedWeek - regularEnd) }, async (_, index) => {
+    await Promise.all(Array.from({ length: includePlayoffs ? Math.max(0, completedWeek - regularEnd) : 0 }, async (_, index) => {
       const week = regularEnd + 1 + index;
       try {
         const rows = await fetchJson(`https://api.sleeper.app/v1/league/${league.leagueId}/matchups/${week}`);
         playoffs.push(...FFORecords.normalizeSleeperWeek(rows, week).filter(game => teamIds.has(game.homeId) && teamIds.has(game.awayId) && game.homeScore + game.awayScore > 0));
       } catch { /* The recap keeps the weeks that did load. */ }
     }));
-    leaguePlayoffGames.set(key, playoffs);
+    if (includePlayoffs) leaguePlayoffGames.set(key, playoffs);
     sleeperWeekRows.set(key, lineups.sort((a, b) => a.week - b.week));
     leagueRecordsCache.set(key, {
       games: FFORecords.validateGames(games), source: "Sleeper completed regular-season matchup scores",
