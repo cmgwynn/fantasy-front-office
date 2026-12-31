@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20261231-wrapped-icons-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20261231-compact-roster-1&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       const results = [];
@@ -2078,7 +2078,7 @@
             document.getElementById("tradeFinderTeam").value === "1" &&
             document.getElementById("dbTeam").value === "1" &&
             document.getElementById("teamSelect").value === "1" &&
-            document.getElementById("rTeamName").textContent === state.managers[1].teamName);
+            document.querySelector("#rosterSummary .roster-team strong").textContent === splitTeamLabel(state.managers[1])[0]);
           state.managers = [];
           document.getElementById("tradeTargetGenerate").click();
           check("Disconnected trade generation explains that a league must be connected",
