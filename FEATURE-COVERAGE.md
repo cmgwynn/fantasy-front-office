@@ -1151,6 +1151,14 @@ actionable roster comparison from informational comparisons of unowned or
 opponent-owned players. The recommendation card appears only after two distinct
 players are selected; there is no duplicate introductory start/sit banner.
 
+Each player in that card also shows three things that sit beside the projection
+and never change it. The season matchup rank comes from the `fan_pts_allow_*`
+totals on Sleeper's defense rows (1st allows the most). Good and bad weeks come
+from Sleeper's per-player weekly stats and projections on `api.sleeper.app`,
+graded by weekly finish at the position. The team's expected points come from
+`data/backfields.json`, and only favor a player when both are a QB or RB. A
+matchup can tip a close call but cannot turn it into a clear pick.
+
 The shared weekly-matchups module aggregates Sleeper's public enriched weekly
 stat records from at most six prior completed NFL weeks (three concurrent
 requests at most). It uses each record's historical team/opponent metadata, not

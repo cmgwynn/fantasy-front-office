@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20261231-compact-roster-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20261231-start-sit-1&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       const results = [];
@@ -2484,6 +2484,8 @@
         const recordWeeks = [];
         window.fetch = async url => {
           if (String(url).endsWith("/state/nfl")) return { ok: true, json: async () => ({ season: "2026", season_type: "regular", week: 9 }) };
+          // Start or sit may still be loading player evidence in the background; only league results count here.
+          if (!String(url).includes("/matchups/")) return { ok: false, status: 503 };
           const week = Number(String(url).split("/").pop());
           recordWeeks.push(week);
           recordActiveRequests++;
