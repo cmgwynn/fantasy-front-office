@@ -69,3 +69,27 @@ test("the backup for a questionable starter has not already played", () => {
     { lamb: 20, mcconkey: 10, meyers: 9, flournoy: 20 });
   assert.equal(result.checks[0].backup.id, "flournoy");
 });
+
+const { settle, slotSwap } = require("../lineup-calls.js");
+const flexFits = (position, slot) => position === slot || (slot === "FLEX" && ["RB", "WR", "TE"].includes(position));
+const s = (id, position, points, kickoff, extra = {}) => ({ id, name: id, position, points, kickoff, status: "Healthy", locked: false, out: false, ...extra });
+
+test("a settled lineup leaves coin flips out and keeps the changes worth making", () => {
+  const solve = exclude => ({ slots: ["QB", "RB"], filled: [["winston", "rattler"], ["brown", "wilson"]].map(ids => ids.find(id => !exclude.includes(id))) });
+  const swaps = { winston: { id: "winston", worth: false }, brown: { id: "brown", worth: true } };
+  assert.deepEqual(settle(solve, best => best.filled.flatMap(id => swaps[id] || [])).filled, ["rattler", "brown"]);
+  swaps.winston.forced = true;
+  assert.deepEqual(settle(solve, best => best.filled.flatMap(id => swaps[id] || [])).filled, ["winston", "brown"], "A starter who cannot play is always replaced.");
+});
+
+test("a questionable receiver moves to flex when that lets a better back take over", () => {
+  const lamb = s("lamb", "WR", 18.7, 30, { status: "Questionable" }), mcconkey = s("mcconkey", "WR", 12.7, 20), williams = s("williams", "WR", 10.9, 10);
+  const bench = [s("estime", "RB", 11.3, 30, { status: "Questionable" }), s("meyers", "WR", 10.6, 10), s("flournoy", "WR", 8.3, 30)];
+  const input = { slots: ["WR", "FLEX", "FLEX"], lineup: [lamb, mcconkey, williams], bench, eligible: flexFits };
+  const swap = slotSwap(input);
+  assert.deepEqual([swap.other.id, swap.playerSlot, swap.before.id, swap.after.id, swap.deadline], ["mcconkey", "FLEX", "flournoy", "estime", 20], "The later kickoff leaves more time, and Meyers has already played.");
+  assert.equal(slotSwap({ ...input, lineup: [mcconkey, lamb, williams] }), null, "Nothing to do once Lamb is in flex.");
+  assert.equal(slotSwap({ ...input, lineup: [lamb, { ...mcconkey, locked: true }, { ...williams, locked: true }] }), null, "A player whose game started cannot move.");
+  assert.equal(slotSwap({ ...input, lineup: [{ ...lamb, status: "Healthy" }, mcconkey, williams] }), null);
+  assert.equal(slotSwap({ ...input, bench: bench.slice(1) }), null, "No swap without a better backup.");
+});

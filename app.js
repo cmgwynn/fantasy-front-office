@@ -112,6 +112,8 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-trade" && changed && isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   if (tabId === "tab-trade" && changed) scheduleTradeFinderRender();
   if (ROSTER_TOOLS.has(tabId)) checkRosterChanges(ROSTER_REOPEN_MS);
+  refreshLiveInputs();
+  refreshLiveScores();
   if (tabId === "tab-roster") { renderRosterLineup(); renderRosterWaivers(); }
   if (tabId === "tab-waiver") { window.FFOPickups?.render(); window.FFOWaiverDay?.render(); }
   renderDecisionDataStatus();
@@ -848,10 +850,11 @@ function getDecisionDataStatus(now = Date.now()) {
   if (!checked) warnings.push("Roster sync not verified");
   else if (age >= 15 * 60000) warnings.push("Roster over 15 minutes old; reload the page before acting");
   if (!state.dataFreshness.projections || state.dataErrors.projections) warnings.push("Projections unverified / may use model fallbacks");
-  if (!state.dataFreshness.players || state.dataErrors.players || now - state.dataFreshness.players > 6 * 3600000) warnings.push("Player statuses need a fresh check");
+  if (!state.dataFreshness.players || state.dataErrors.players || now - state.dataFreshness.players > STATUS_WARNING_MS) warnings.push("Injury statuses may be old; reload the page before acting");
   const nflWeek = getLiveNflWeek();
   if (nflWeek && Number(state.week) !== nflWeek) warnings.push(`Viewing Week ${state.week}, not current Week ${nflWeek}`);
-  return { text: `Week ${state.week} · ${checked ? `Roster checked ${new Date(checked).toLocaleString()} · ` : ""}${warnings.join(" · ") || "Roster synced; projections are estimates. Verify moves in your provider."}`, warning: warnings.length > 0 };
+  const injuries = state.dataFreshness.players ? `Injuries checked ${new Date(state.dataFreshness.players).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · ` : "";
+  return { text: `Week ${state.week} · ${injuries}${checked ? `Roster checked ${new Date(checked).toLocaleString()} · ` : ""}${warnings.join(" · ") || "Roster synced; projections are estimates. Verify moves in your provider."}`, warning: warnings.length > 0 };
 }
 
 // The current NFL week for the open league's season, or 0 when it is unknown or the season is over.
@@ -1749,6 +1752,7 @@ async function refreshActiveLeagueData() {
 }
 
 async function refreshPlayerStatuses() {
+  let changed = false;
   try {
     const players = await fetchJson("https://api.sleeper.app/v1/players/nfl");
     if (!players || typeof players !== "object" || Array.isArray(players) || !Object.keys(players).length) throw new Error("Player status response is empty or invalid.");
@@ -1756,7 +1760,9 @@ async function refreshPlayerStatuses() {
     for (const [id, data] of Object.entries(players)) {
       const player = state.players[id];
       if (!player || player.isDemo || player.isPick) continue;
-      player.injuryStatus = data.injury_status || (data.status === "Injured Reserve" ? "IR" : "Healthy");
+      const status = data.injury_status || (data.status === "Injured Reserve" ? "IR" : "Healthy");
+      if (player.injuryStatus !== status) changed = true;
+      player.injuryStatus = status;
       player.statusCheckedAt = checkedAt;
       player.statusSource = "Sleeper player database";
     }
@@ -1765,6 +1771,82 @@ async function refreshPlayerStatuses() {
   } catch (error) {
     markDataSource("players", error);
   }
+  return changed;
+}
+
+// An open page would otherwise keep the injuries and projections it loaded with, through a late scratch.
+const LIVE_TOOLS = new Set(["tab-roster", "tab-opt", "tab-waiver", "tab-inbox", "tab-cards", "tab-intel", "tab-matchup", "tab-compare", "tab-standings", "tab-planner"]);
+const LIVE_RETRY_MS = 60000, STATUS_WARNING_MS = 30 * 60000;
+const liveCheck = { at: 0, running: false, redraw: false, retry: false }; // retry: the last projection check failed, so the ones on screen are kept.
+const activeTabId = () => document.querySelector(".tab-page.active")?.id || "";
+
+function redrawLiveTools() {
+  if (!liveCheck.redraw || !LIVE_TOOLS.has(activeTabId()) || document.hidden) return;
+  liveCheck.redraw = false;
+  recalcAllPlayers();
+  renderAllViews(Number(document.getElementById("teamSelect")?.value || 0));
+  if (activeTabId() === "tab-inbox") renderGMInbox();
+}
+
+async function refreshLiveInputs() {
+  const league = state.activeLeague, gameday = window.FFOGameday, alerts = Boolean(gameday?.alertsEnabled());
+  if (liveCheck.running || connectionSyncBusy || league?.provider !== "sleeper" || state.workspaceSnapshot || !state.managers.length || !window.FFOUsage?.isAllowed()) return;
+  // Alerts promise to notice a ruled-out starter in the background too.
+  if (!alerts && (document.hidden || !LIVE_TOOLS.has(activeTabId()))) return;
+  redrawLiveTools();
+  const now = Date.now();
+  if ((!liveCheck.retry && now - (state.dataFreshness.players || 0) < PLAYER_FEED_TTL_MS) || now - liveCheck.at < LIVE_RETRY_MS) return;
+  Object.assign(liveCheck, { running: true, at: now });
+  try {
+    const key = getLeagueRecordsKey(), week = state.week, season = league.season || state.season;
+    if (Number(week) === Number(state.currentNflWeek)) scheduleProjectionCache.delete(`${season}:${week}`);
+    const [changed, projections] = await Promise.all([refreshPlayerStatuses(), fetchSleeperWeekProjections(season, week).catch(error => { console.error("Projection check failed:", error); return null; })]);
+    liveCheck.retry = !projections;
+    if (getLeagueRecordsKey() !== key || state.week !== week || connectionSyncBusy) return;
+    let moved = false;
+    if (projections) {
+      const ids = new Set(state.managers.flatMap(manager => manager.players || []));
+      moved = [...ids].some(id => ["pts_std", "pts_half_ppr", "pts_ppr"].some(field => (projections[id]?.[field] ?? null) !== (state.rawProj[id]?.[field] ?? null)));
+      state.rawProj = projections;
+      markDataSource("projections");
+    }
+    if (changed || moved) {
+      liveCheck.redraw = true;
+      redrawLiveTools();
+    }
+    if (changed || moved || alerts) await gameday?.refresh();
+  } finally {
+    liveCheck.running = false;
+    renderDecisionDataStatus();
+  }
+}
+
+// Scores for My Roster and Matchup Simulator come from Gameday, which only updates itself while it is open.
+function refreshLiveScores() {
+  const gameday = window.FFOGameday, data = gameday?.data;
+  if (document.hidden || !["tab-roster", "tab-matchup", "tab-inbox", "tab-waiver"].includes(activeTabId()) || !window.FFOUsage?.isAllowed() || !gameday || gameday.freshness.loading) return;
+  if (!data) { if (state.activeLeague && !state.activeLeague.isDemo) gameday.ensureData(); return; }
+  const now = Date.now(), playing = data.scoreboard?.games?.some(game => game.state === "in" || (game.state === "pre" && game.kickoff && game.kickoff <= now));
+  if (now - gameday.freshness.checkedAt >= (playing ? 60000 : PLAYER_FEED_TTL_MS)) gameday.refresh();
+}
+
+// Where a player's week stands: points so far plus the projection for the rest. started is false before kickoff.
+function getLiveProjection(player) {
+  const projected = Number(player?.projectedPoints) || 0, before = { total: projected, scored: 0, left: projected, started: false, final: false };
+  const data = window.FFOGameday?.data, league = state.activeLeague;
+  if (!player || !data || league?.isDemo || state.workspaceSnapshot || Number(data.week) !== Number(state.week) || String(data.season) !== String(league?.season)) return before;
+  const entry = data.leagues.find(item => item.key === `${league.provider}:${league.leagueId}`), game = data.scoreboard?.byTeam?.[normalizeTeamCode(player.team)];
+  if (!entry?.pickup || !["in", "post"].includes(game?.state)) return before;
+  const scored = Number(entry.pickup.points?.[player.id]) || 0, left = game.state === "post" ? 0 : projected * (Number(game.remaining) || 0);
+  return { total: scored + left, scored, left, started: true, final: game.state === "post" };
+}
+
+// Win chance for two lineups, with less room for a comeback as their games finish.
+function getLiveWinProb(playersA, playersB) {
+  const sides = [playersA, playersB].map(players => players.filter(Boolean).map(player => ({ ...getLiveProjection(player), projected: Number(player.projectedPoints) || 0 })));
+  const [a, b] = sides.map(side => side.reduce((sum, item) => sum + item.total, 0)), all = sides.flat();
+  const share = all.some(item => item.started) ? all.reduce((sum, item) => sum + item.left, 0) / Math.max(1, all.reduce((sum, item) => sum + item.projected, 0)) : 1;
+  return share < 0.005 ? a > b ? 100 : a < b ? 0 : 50 : computeHeadToHeadWinProb(a, b, share);
 }
 
 // ESPN's originals are about 250 KB each; its resizer returns the same photo at the size shown here for about 20 KB.
@@ -3354,6 +3436,7 @@ async function checkRosterChanges(wait = ROSTER_CHECK_MS) {
     if (!changed) return;
     renderAllViews(Number(document.getElementById("teamSelect")?.value || 0));
     if (document.getElementById("tab-inbox")?.classList.contains("active")) renderGMInbox();
+    window.FFOGameday?.refresh();
   } catch (error) {
     console.error("Roster check failed:", error);
   } finally {
@@ -3611,6 +3694,7 @@ function renderRosterRow({ id, slot }, showBye, mark = "") {
   const status = m.injuryStatus && m.injuryStatus !== "Healthy" ? m.injuryStatus : "";
   const severe = !["Questionable", "Doubtful"].includes(status);
   const ranked = m.ovrRank < 1000; // Injured players fall to placeholder ranks in the thousands.
+  const live = getLiveProjection(m);
   const game = getRosterGame(m);
   const matchup = game?.bye ? '<b class="roster-bye">Bye</b>' : game ? `<b>${draftEscapeHtml(game.opponent)}</b> <span>${draftEscapeHtml(game.when)}</span>` : "";
   const logo = teamLogoUrl(m.team);
@@ -3624,7 +3708,7 @@ function renderRosterRow({ id, slot }, showBye, mark = "") {
     ${showBye ? `<td class="roster-extra">${m.byeWeek > 0 ? `Wk ${m.byeWeek}` : "--"}</td>` : ""}
     <td class="roster-extra" title="${m.exp ? `${m.exp} NFL season${m.exp === 1 ? "" : "s"} before this one` : ""}">${m.age || "--"}</td>
     <td class="roster-num">${m.seasonPpg.toFixed(1)}</td>
-    <td class="roster-num roster-proj">${m.projectedPoints.toFixed(1)}</td>
+    <td class="roster-num roster-proj">${live.total.toFixed(1)}${live.started ? `<small>${live.final ? "final" : `${live.scored.toFixed(1)} now`}</small>` : ""}</td>
   </tr>`;
 }
 
@@ -3651,14 +3735,17 @@ function renderRosterSummary(tm) {
   const [name, owner] = splitTeamLabel(tm);
   const allPlay = getWeeklyLuckByRoster()?.get(String(tm.rosterId));
   const teams = state.managers.length;
-  const projectedFor = team => team.starters.reduce((sum, id) => sum + (state.players[id]?.projectedPoints || 0), 0);
+  const liveFor = team => (team?.starters || []).map(id => getLiveProjection(state.players[id]));
+  const projectedFor = team => liveFor(team).reduce((sum, item) => sum + item.total, 0);
+  const scoredFor = team => liveFor(team).reduce((sum, item) => sum + item.scored, 0);
   const projected = projectedFor(tm), opponent = state.managers[getScheduledOpponentIndex(tm)];
+  const started = [tm, opponent].some(team => liveFor(team).some(item => item.started));
   const stat = (label, value, detail = "") => `<div class="roster-stat"><dt>${label}</dt><dd>${value}${detail ? ` <small>${detail}</small>` : ""}</dd></div>`;
   document.getElementById("rosterSummary").innerHTML = `
     <div class="roster-team">${renderTeamAvatarHTML(tm)}<div><strong>${draftEscapeHtml(name)}</strong><small>${owner ? `${draftEscapeHtml(owner)} · ` : ""}${tm.wins}-${tm.losses}${tm.ties ? `-${tm.ties}` : ""}</small></div></div>
     <dl class="roster-stats">
-      ${stat(`Week ${state.week} projection`, projected.toFixed(1))}
-      ${opponent && projectedFor(opponent) > 0 ? stat(`vs ${draftEscapeHtml(splitTeamLabel(opponent)[0])}`, projectedFor(opponent).toFixed(1), projected >= projectedFor(opponent) ? `you lead by ${(projected - projectedFor(opponent)).toFixed(1)}` : `you trail by ${(projectedFor(opponent) - projected).toFixed(1)}`) : ""}
+      ${stat(`Week ${state.week} projection`, projected.toFixed(1), started ? `${scoredFor(tm).toFixed(1)} scored so far` : "")}
+      ${opponent && projectedFor(opponent) > 0 ? stat(`vs ${draftEscapeHtml(splitTeamLabel(opponent)[0])}`, projectedFor(opponent).toFixed(1), `${started ? `${scoredFor(opponent).toFixed(1)} so far · ` : ""}${projected >= projectedFor(opponent) ? `you lead by ${(projected - projectedFor(opponent)).toFixed(1)}` : `you trail by ${(projectedFor(opponent) - projected).toFixed(1)}`}`) : ""}
       ${stat("Power rank", `#${tm.currentRank}`, `of ${teams}`)}
       ${allPlay ? stat("All-play", `${allPlay.allPlayWins}-${allPlay.allPlayLosses}`) : stat("Scoring rank", `#${tm.allPlayL + 1}`, `of ${teams}`)}
       ${stat("Points for", tm.pf.toFixed(1), tm.maxPf > 0 ? `${tm.eff.toFixed(0)}% of best` : "")}
@@ -3725,7 +3812,10 @@ function renderRosterWaivers() {
   host.innerHTML = plan && !plan.issue ? window.FFOPickups.rosterMovesHtml(entry, plan)
     : `<div class="rw-head"><h3>Waiver suggestions</h3></div><p class="rw-note" role="status">${draftEscapeHtml(note)}</p>`;
 }
-document.addEventListener("ffo:gameday-data", renderRosterWaivers);
+document.addEventListener("ffo:gameday-data", () => {
+  if (activeTabId() === "tab-roster") renderRosterTab(Number(document.getElementById("teamSelect")?.value || 0));
+  if (activeTabId() === "tab-matchup") renderMatchupSim();
+});
 
 function refreshRosterGames() {
   return refreshGameDaySchedule().then(() => {
@@ -5919,7 +6009,7 @@ function erf(x) {
 
 function computeHeadToHeadWinProb(scoreA, scoreB, numWeeks = 1) {
   const margin = (scoreA || 0) - (scoreB || 0);
-  const sigma = 21.5 * Math.sqrt(Math.max(1, numWeeks));
+  const sigma = 21.5 * Math.sqrt(numWeeks > 0 ? numWeeks : 1); // Below 1 is the share of a week still to play.
   const z = margin / sigma;
   if (isNaN(z) || Math.abs(margin) < 0.01) return 50.0;
   return Math.min(98.5, Math.max(1.5, 0.5 * (1 + erf(z / Math.sqrt(2))) * 100));
@@ -9455,7 +9545,9 @@ function getSimLineup(manager, slots) {
   if (simLineupMode === "set") return slots.map((_, index) => ({ player: state.players[manager.starters?.[index]] || null, benched: false }));
   const rosterIds = getPlannerRosterIds(manager);
   const unavailable = rosterIds.filter(id => ["Out", "IR", "PUP", "Suspended", "Doubtful"].includes(state.players[id]?.injuryStatus));
-  const best = calcOptimalLineup(rosterIds, false, { excludedPlayerIds: unavailable });
+  // Coin flips stay as they are and started games stay locked, the same as My Roster.
+  const locks = getLineupLockConstraints(manager);
+  const best = window.FFOLineupCalls.settledLineup(manager, rosterIds, { ...locks, excludedPlayerIds: [...new Set([...locks.excludedPlayerIds, ...unavailable])] });
   return slots.map((_, index) => {
     const player = best.filled[index] || null;
     return { player, benched: Boolean(player && !setIds.has(String(player.id))) };
@@ -9486,7 +9578,7 @@ function renderMatchupSim() {
   if (!slots.length) slots = ["QB","RB","RB","WR","WR","TE","FLEX","K","DEF"];
 
   const lineupA = getSimLineup(tmA, slots), lineupB = getSimLineup(tmB, slots);
-  const setTotal = manager => slots.reduce((sum, _, index) => sum + (state.players[manager.starters?.[index]]?.projectedPoints || 0), 0);
+  const setTotal = manager => slots.reduce((sum, _, index) => sum + getLiveProjection(state.players[manager.starters?.[index]]).total, 0);
   let totA = 0, totB = 0;
   const rowsEl = document.getElementById("simRows");
   rowsEl.innerHTML = "";
@@ -9495,10 +9587,10 @@ function renderMatchupSim() {
     const opp = p.team && p.team !== "FA" ? CURRENT_NFL_SCHEDULE[p.team]?.[state.week] : null;
     const gameText = CURRENT_BYE_WEEKS[p.team] === state.week ? "Bye" : opp ? `${opp.isHome ? "vs" : "@"} ${opp.opp}` : "";
     const injury = p.injuryStatus && p.injuryStatus !== "Healthy" ? ` · ${draftEscapeHtml(p.injuryStatus)}` : "";
-    return `<div class="sim-card${wins ? " is-winner" : ""}${side === "B" ? " is-b" : ""}"><img class="avatar" src="${avatarUrl(p)}" alt="" onerror="this.style.display='none'" /><div class="sim-card-info"><span class="sim-card-name" title="${draftEscapeHtml(p.name)}"><img class="team-logo-sm" src="${teamLogoUrl(p.team)}" alt="" onerror="this.style.display='none'"/>${draftEscapeHtml(p.name)}</span><div class="sim-card-meta">${draftEscapeHtml(p.position)} - ${draftEscapeHtml(p.team)}${gameText ? ` · ${gameText}` : ""}${injury}${entry.benched ? '<span class="sim-tag" title="Not in the current set lineup">Start</span>' : ""}</div></div><span class="sim-card-pts">${(p.projectedPoints || 0).toFixed(2)} pts</span></div>`;
+    return `<div class="sim-card${wins ? " is-winner" : ""}${side === "B" ? " is-b" : ""}"><img class="avatar" src="${avatarUrl(p)}" alt="" onerror="this.style.display='none'" /><div class="sim-card-info"><span class="sim-card-name" title="${draftEscapeHtml(p.name)}"><img class="team-logo-sm" src="${teamLogoUrl(p.team)}" alt="" onerror="this.style.display='none'"/>${draftEscapeHtml(p.name)}</span><div class="sim-card-meta">${draftEscapeHtml(p.position)} - ${draftEscapeHtml(p.team)}${gameText ? ` · ${gameText}` : ""}${injury}${entry.benched ? '<span class="sim-tag" title="Not in the current set lineup">Start</span>' : ""}</div></div><span class="sim-card-pts">${getLiveProjection(p).total.toFixed(2)} pts</span></div>`;
   };
   slots.forEach((sl, i) => {
-    const ptsA = lineupA[i].player?.projectedPoints || 0, ptsB = lineupB[i].player?.projectedPoints || 0;
+    const ptsA = getLiveProjection(lineupA[i].player).total, ptsB = getLiveProjection(lineupB[i].player).total;
     totA += ptsA; totB += ptsB;
     const row = document.createElement("div");
     row.className = "sim-row";
@@ -9507,7 +9599,7 @@ function renderMatchupSim() {
   });
 
   const margin = totA - totB;
-  const winA = computeHeadToHeadWinProb(totA, totB, 1);
+  const winA = getLiveWinProb(lineupA.map(entry => entry.player), lineupB.map(entry => entry.player));
   const winB = 100 - winA;
   const gainText = (manager, total) => {
     if (simLineupMode !== "optimal") return "";
@@ -11810,6 +11902,7 @@ let lastInboxSweep = Date.now();
 function refreshVisibleFreshness() {
   if (document.hidden) return;
   checkRosterChanges(ROSTER_REOPEN_MS);
+  refreshLiveScores();
   renderDecisionDataStatus();
   const now = Date.now();
   const expired = Object.values(readGmFeedback()).some(record => record.status === "snoozed" && record.snoozedUntil > lastInboxSweep && record.snoozedUntil <= now);
@@ -11818,6 +11911,9 @@ function refreshVisibleFreshness() {
 }
 document.addEventListener("visibilitychange", refreshVisibleFreshness);
 setInterval(refreshVisibleFreshness, 60000);
+// Runs apart from the check above because alerts also need it while the page is hidden.
+document.addEventListener("visibilitychange", refreshLiveInputs);
+setInterval(refreshLiveInputs, 60000);
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => { initMonetization(); bindControlEvents(); finishBootWorkspace(); });

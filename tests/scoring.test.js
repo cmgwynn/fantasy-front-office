@@ -339,3 +339,15 @@ test("projection advisory distinguishes rule support from raw-input coverage", (
   assert.match(bonuses.summary, /bonus counters/);
   assert.equal(advisory({ rec: 2 }, espn(item(53, 0.75)), { provider: "espn" }).points, 1.5);
 });
+
+test("projected 50+ yard kicks count in leagues that score 50 to 59 and 60+ apart, and actual kicks count once", () => {
+  const split = { fgm_0_19: 3, fgm_20_29: 3, fgm_30_39: 3, fgm_40_49: 4, fgm_50_59: 5, fgm_60p: 6, xpm: 1, fgmiss: -1, xpmiss: -1 };
+  const { fgm_50_59, fgm_60p, ...rest } = split, single = { ...rest, fgm_50p: 5 };
+  const projected = { fga: 2.35, fgm: 2.03, fgm_20_29: 0.37, fgm_30_39: 0.48, fgm_40_49: 0.48, fgm_50p: 0.32, xpm: 2.74, xpmiss: 0.13, pts_std: 8.68, pts_half_ppr: 8.68, pts_ppr: 8.68 };
+  const score = (stats, rules) => scoreStatLine(stats, rules, { provider: "sleeper", position: "K" }).points;
+  assert.ok(Math.abs(score(projected, split) - 8.68) < 1e-9);
+  assert.equal(score(projected, split), score(projected, single));
+  const none = { fgm_0_19: 0, fgm_20_29: 0, fgm_30_39: 0, fgm_40_49: 0, xpm: 0, fgmiss: 0, xpmiss: 0 };
+  assert.equal(score({ ...none, fgm_50p: 3, fgm_50_59: 2, fgm_60p: 1 }, split), 16);
+  assert.equal(score({ ...none, fgm_50p: 1, fgm_60p: 1, pts_std: 5, pts_half_ppr: 5, pts_ppr: 5 }, split), 6);
+});

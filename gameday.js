@@ -1096,7 +1096,7 @@
   window.FFOGameday = Object.freeze({
     STORE_KEY, readStore, rememberSource, removeSource, setLeagueHidden, sourceKey, renderSavedManager,
     normalizeScoreboard, remainingFraction, finishPlayer, sideTotals, winProbability, finalizeLeague,
-    buildAlerts, buildRooting, renderAlerts, renderLeagueCard, renderGamedayHtml, morph, activate, refresh, renderGameday, scoreSleeperProjection, lineupProgress, pairLineupPlayers,
+    buildAlerts, buildRooting, alertsEnabled, renderAlerts, renderLeagueCard, renderGamedayHtml, morph, activate, refresh, renderGameday, scoreSleeperProjection, lineupProgress, pairLineupPlayers,
     loadYahooSource, notifyLineupAlerts, computeStanding, standingGapLabel, ordinal, ensureData, manageLeague, get data() { return gd.data; }, set data(value) { gd.data = value; gd.loadedAt = Date.now(); },
     get freshness() { return { checkedAt: gd.loadedAt, error: gd.error, restored: gd.restored, loading: Boolean(gd.loading) }; }
   });
