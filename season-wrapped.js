@@ -246,29 +246,75 @@
     return "You were in the thick of it.";
   }
 
-  function facts(team, size) {
+  const escapeHtml = value => draftEscapeHtml(value);
+  const teamIcon = id => manager(id) ? renderTeamAvatarHTML(manager(id)) : '<span class="team-initials" aria-hidden="true">?</span>';
+
+  // Player photo with their NFL team's logo in the corner. Defenses already use the logo as their photo.
+  function playerIcon(id) {
+    const player = state.players[id];
+    const defense = ["DEF", "D/ST"].includes(player?.position);
+    const photo = player ? avatarUrl(player) : "";
+    const logo = player && !defense ? teamLogoUrl(player.team) : "";
+    return `<span class="wrapped-player${defense ? " is-defense" : ""}" aria-hidden="true"><span class="wrapped-photo"><span>${escapeHtml(initials(playerName(id)))}</span>${photo ? `<img src="${escapeHtml(photo)}" alt="" onerror="this.remove()">` : ""}</span>${logo ? `<img class="wrapped-logo" src="${escapeHtml(logo)}" alt="" onerror="this.remove()">` : ""}</span>`;
+  }
+
+  function barRows(rows) {
+    const top = Math.max(1, ...rows.map(row => row.value));
+    return `<div class="wrapped-duel" aria-hidden="true">${rows.map(row => `<div class="${row.strong ? "is-strong" : ""}">${row.teamId ? teamIcon(row.teamId) : ""}<p><span>${escapeHtml(row.name)}</span><i style="width:${Math.max(2, row.value / top * 100).toFixed(1)}%"></i></p><b>${row.value.toFixed(1)}</b></div>`).join("")}</div>`;
+  }
+
+  // "who" cards lead with a face, "score" cards carry a small chart, "count" cards are a single number.
+  function facts(team) {
     const list = [];
+    const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
     const versus = item => `${item.wins}-${item.losses}${item.ties ? `-${item.ties}` : ""}`;
-    list.push({ label: "Best week", value: team.bestWeek.points.toFixed(1), detail: `Week ${team.bestWeek.week} against ${teamName(team.bestWeek.opponentId)}`, tone: "good" });
-    if (team.mvp) list.push({ label: "Your MVP", value: playerName(team.mvp.playerId), detail: `${team.mvp.points.toFixed(1)} points in ${team.mvp.starts} start${team.mvp.starts === 1 ? "" : "s"} for you`, tone: "accent" });
-    list.push({ label: "Luck", value: `${team.luck >= 0 ? "+" : ""}${team.luck.toFixed(1)} wins`, detail: `Your scores were worth ${team.expectedWins.toFixed(1)} wins`, tone: team.luck >= 0 ? "good" : "bad" });
-    if (team.lineup?.efficiency) list.push({ label: "Left on the bench", value: `${team.lineup.left.toFixed(1)} pts`, detail: `You got ${(team.lineup.efficiency * 100).toFixed(1)}% of your best. Worst: Week ${team.lineup.worstWeek.week} (${team.lineup.worstWeek.left.toFixed(1)})`, tone: "warn" });
-    if (team.moves?.pickup) list.push({ label: "Best pickup", value: playerName(team.moves.pickup.playerId), detail: `Added in Week ${team.moves.pickup.week}, then ${team.moves.pickup.points.toFixed(1)} points as a starter`, tone: "accent" });
-    if (team.streak.length > 1) list.push({ label: "Longest win streak", value: `${team.streak.length} games`, detail: `Through Week ${team.streak.endWeek}`, tone: "good" });
-    if (team.nemesis) list.push({ label: "Your nemesis", value: teamName(team.nemesis.id), detail: `You went ${versus(team.nemesis)} against them`, tone: "bad" });
-    if (team.victim) list.push({ label: "Your favorite opponent", value: teamName(team.victim.id), detail: `You went ${versus(team.victim)} against them`, tone: "good" });
-    list.push({ label: "Weekly high scores", value: String(team.weeklyHighs), detail: team.weeklyHighs ? "Weeks you led the whole league" : "You never led the league in a week", tone: team.weeklyHighs ? "good" : "" });
-    if (team.moves) list.push({ label: "Roster moves", value: String(team.moves.adds + team.moves.trades), detail: `${team.moves.adds} add${team.moves.adds === 1 ? "" : "s"}, ${team.moves.trades} trade${team.moves.trades === 1 ? "" : "s"}`, tone: "" });
-    list.push({ label: "Worst week", value: team.worstWeek.points.toFixed(1), detail: `Week ${team.worstWeek.week}. We won't mention it again`, tone: "" });
+    const week = item => barRows([
+      { teamId: team.id, name: "You", value: item.points, strong: item.result === "W" },
+      { teamId: item.opponentId, name: teamName(item.opponentId), value: item.against, strong: item.result === "L" }
+    ]);
+    if (team.mvp) list.push({ group: "who", label: "Your MVP", playerId: team.mvp.playerId, value: playerName(team.mvp.playerId), detail: `${team.mvp.points.toFixed(1)} points in ${plural(team.mvp.starts, "start")}`, tone: "accent" });
+    if (team.moves?.pickup) list.push({ group: "who", label: "Best pickup", playerId: team.moves.pickup.playerId, value: playerName(team.moves.pickup.playerId), detail: `Added Week ${team.moves.pickup.week}, ${team.moves.pickup.points.toFixed(1)} points as a starter`, tone: "accent" });
+    if (team.nemesis) list.push({ group: "who", label: "Your nemesis", teamId: team.nemesis.id, value: teamName(team.nemesis.id), detail: `You went ${versus(team.nemesis)}`, tone: "bad" });
+    if (team.victim) list.push({ group: "who", label: "Your favorite opponent", teamId: team.victim.id, value: teamName(team.victim.id), detail: `You went ${versus(team.victim)}`, tone: "good" });
+    list.push({ group: "score", label: "Best week", teamId: team.bestWeek.opponentId, value: team.bestWeek.points.toFixed(1), detail: `Week ${team.bestWeek.week} against ${teamName(team.bestWeek.opponentId)}`, short: `Week ${team.bestWeek.week}`, visual: week(team.bestWeek), tone: "good" });
+    list.push({ group: "score", label: "Luck", value: `${team.luck >= 0 ? "+" : ""}${team.luck.toFixed(1)} wins`, detail: `Your scores were worth ${team.expectedWins.toFixed(1)} wins`, tone: team.luck >= 0 ? "good" : "bad",
+      visual: barRows([{ name: "Wins you got", value: team.wins + team.ties / 2, strong: true }, { name: "Wins you earned", value: team.expectedWins }]) });
+    if (team.lineup?.efficiency) list.push({ group: "score", label: "Left on the bench", value: `${team.lineup.left.toFixed(1)} pts`, detail: `You got ${(team.lineup.efficiency * 100).toFixed(1)}% of your best. Worst: Week ${team.lineup.worstWeek.week} (${team.lineup.worstWeek.left.toFixed(1)})`, tone: "warn",
+      visual: barRows([{ name: "You scored", value: team.lineup.actual, strong: true }, { name: "Your best possible", value: team.lineup.optimal }]) });
+    list.push({ group: "score", label: "Worst week", teamId: team.worstWeek.opponentId, value: team.worstWeek.points.toFixed(1), detail: `Week ${team.worstWeek.week}. We won't mention it again`, visual: week(team.worstWeek), tone: "" });
+    if (team.streak.length > 1) {
+      const beaten = team.results.filter(item => item.week <= team.streak.endWeek && item.result === "W").slice(-team.streak.length);
+      list.push({ group: "count", label: "Longest win streak", value: `${team.streak.length} games`, detail: `Through Week ${team.streak.endWeek}`, tone: "good", visual: `<div class="wrapped-beaten" aria-hidden="true">${beaten.map(item => teamIcon(item.opponentId)).join("")}</div>` });
+    }
+    list.push({ group: "count", label: "Weekly high scores", value: String(team.weeklyHighs), detail: team.weeklyHighs ? "Weeks you led the whole league" : "You never led the league in a week", tone: team.weeklyHighs ? "good" : "" });
+    if (team.moves) list.push({ group: "count", label: "Roster moves", value: String(team.moves.adds + team.moves.trades), detail: `${plural(team.moves.adds, "add")}, ${plural(team.moves.trades, "trade")}`, tone: "" });
     return list;
   }
 
+  function renderFacts(team) {
+    const list = facts(team);
+    return ["who", "score", "count"].map(group => {
+      const items = list.filter(item => item.group === group);
+      return items.length ? `<dl class="wrapped-facts is-${group}">${items.map(item => {
+        const icon = group !== "who" ? "" : item.playerId ? playerIcon(item.playerId) : teamIcon(item.teamId);
+        return `<div class="${item.tone ? `is-${item.tone}` : ""}"><dt>${escapeHtml(item.label)}</dt><dd>${icon}<strong>${escapeHtml(item.value)}</strong><span class="wrapped-detail">${escapeHtml(item.short || item.detail)}</span>${item.visual || ""}</dd></div>`;
+      }).join("")}</dl>` : "";
+    }).join("");
+  }
+
+  // Player awards are about the player, so they lead with the player and name the fantasy team below.
   function awardName(award) {
-    return award.teamIds.map(teamName).join(", ");
+    return award.playerId ? playerName(award.playerId) : award.teamIds.map(teamName).join(", ");
   }
   function awardDetail(award) {
-    return [award.playerId ? playerName(award.playerId) : "", award.opponentId ? `over ${teamName(award.opponentId)}` : "", award.note || ""].filter(Boolean).join(" · ");
+    return [award.playerId ? award.teamIds.map(teamName).join(", ") : "", award.opponentId ? `over ${teamName(award.opponentId)}` : "", award.note || ""].filter(Boolean).join(" · ");
   }
+
+  function awardIcon(award) {
+    if (award.playerId) return playerIcon(award.playerId);
+    return `<span class="wrapped-winners">${award.teamIds.slice(0, 3).map(teamIcon).join("")}</span>`;
+  }
+  const iconUrl = (playerId, teamId) => playerId ? state.players[playerId] ? avatarUrl(state.players[playerId]) : "" : manager(teamId)?.ownerAvatar || "";
 
   function renderWeeks(team) {
     const top = Math.max(1, ...team.results.flatMap(item => [item.points, item.median || 0]));
@@ -276,7 +322,7 @@
     const label = { W: "win", L: "loss", T: "tie" };
     return `<ol class="wrapped-weeks" aria-label="Score by week">${team.results.map(item => {
       const text = `Week ${item.week}: ${item.points.toFixed(1)} to ${item.against.toFixed(1)} against ${teamName(item.opponentId)}, ${label[item.result]}. League median ${item.median.toFixed(1)}.`;
-      return `<li class="is-${label[item.result]}" title="${escape(text)}"><span class="wrapped-bar" aria-hidden="true"><i style="height:${Math.max(2, item.points / top * 100).toFixed(1)}%"></i><b style="bottom:${Math.max(0, item.median / top * 100).toFixed(1)}%"></b></span><span aria-hidden="true">${item.week}</span><strong aria-hidden="true">${item.result}</strong><span class="sr-only">${escape(text)}</span></li>`;
+      return `<li class="is-${label[item.result]}" title="${escape(text)}"><span class="wrapped-bar" aria-hidden="true"><i style="height:${Math.max(2, item.points / top * 100).toFixed(1)}%"></i><b style="bottom:${Math.max(0, item.median / top * 100).toFixed(1)}%"></b></span><span aria-hidden="true">${item.week}</span><strong aria-hidden="true">${item.result}</strong>${teamIcon(item.opponentId)}<span class="sr-only">${escape(text)}</span></li>`;
     }).join("")}</ol><p class="wrapped-key" aria-hidden="true"><span class="is-win">Win</span><span class="is-loss">Loss</span><span class="is-median">League median</span></p>`;
   }
 
@@ -310,7 +356,7 @@
     status.textContent = loading ? "Adding player and roster-move awards…" : problems.join(" ");
     container.innerHTML = `
       <section class="wrapped-hero" aria-labelledby="wrappedHeadline">
-        <div class="wrapped-hero-team">${renderTeamAvatarHTML(manager(team.id))}<span>${escape(teamName(team.id))}</span></div>
+        <div class="wrapped-hero-team">${teamIcon(team.id)}<span>${escape(teamName(team.id))}</span></div>
         <h3 id="wrappedHeadline">${escape(headline(team, size))}</h3>
         <dl class="wrapped-hero-stats">
           <div><dt>${over ? "Regular season" : "Record so far"}</dt><dd>${recordText(team)}</dd></div>
@@ -319,13 +365,15 @@
         </dl>
         ${renderWeeks(team)}
       </section>
-      <dl class="wrapped-facts">${facts(team, size).map(item => `<div class="${item.tone ? `is-${item.tone}` : ""}"><dt>${escape(item.label)}</dt><dd><strong>${escape(item.value)}</strong><span>${escape(item.detail)}</span></dd></div>`).join("")}</dl>
+      ${renderFacts(team)}
       <section class="wrapped-awards" aria-labelledby="wrappedAwardsTitle">
         <h3 id="wrappedAwardsTitle">League awards</h3>
-        <ul>${report.awards.map(award => `<li class="${award.teamIds.includes(team.id) ? "is-mine" : ""}"><span class="wrapped-award-title">${escape(award.title)}</span><span class="wrapped-award-team"><strong>${escape(awardName(award))}</strong><small>${escape(awardDetail(award))}</small></span><span class="wrapped-award-value">${escape(award.value)}</span></li>`).join("")}</ul>
+        <ul>${report.awards.map(award => `<li class="${award.teamIds.includes(team.id) ? "is-mine" : ""}">${awardIcon(award)}<span class="wrapped-award-team"><span class="wrapped-award-title">${escape(award.title)}</span><strong>${escape(awardName(award))}</strong><small>${escape(awardDetail(award))}</small></span><span class="wrapped-award-value">${escape(award.value)}</span></li>`).join("")}</ul>
       </section>
       <details class="tool-disclosure"><summary>How this is worked out</summary><p class="comparison-note">Covers ${report.weeks.length} finished regular-season week${report.weeks.length === 1 ? "" : "s"}${over ? "" : " so far"}. Playoff games are not counted. Luck compares your wins with the wins your scores would earn against every other team each week. Bench points compare your lineup with the best legal lineup from everyone on your roster that week, in hindsight. ${league.provider === "sleeper" ? "Pickups count points only in weeks you started the player after adding them. The champion appears once Sleeper records the final." : "MVP, bench, pickup and champion awards need Sleeper data."}</p></details>`;
   }
+
+  const initials = name => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("");
 
   function shareContext() {
     const report = getReport()?.report;
@@ -343,7 +391,7 @@
         { label: "Points", value: team.pointsFor.toFixed(1), tone: "accent" },
         { label: "Scoring rank", value: `${ordinal(team.scoringRank)} of ${report.teams.length}`, tone: "accent" }
       ],
-      rows: facts(team, report.teams.length).slice(0, 7).map(item => ({ plain: true, title: item.label, subtitle: item.detail, value: item.value, tone: item.tone || null }))
+      rows: facts(team).slice(0, 7).map(item => ({ plain: true, image: iconUrl(item.playerId, item.teamId || team.id), initials: initials(item.playerId ? item.value : teamName(item.teamId || team.id)), title: item.label, subtitle: item.detail, value: item.value, tone: item.tone || null }))
     };
   }
 
@@ -352,7 +400,7 @@
     return {
       eyebrow, title: "League Awards", subtitle: seasonOver(report) ? "Regular season" : `Through Week ${Math.max(...report.weeks)}`,
       rows: report.awards.map(award => ({
-        plain: true, title: awardName(award), subtitle: [award.title, awardDetail(award)].filter(Boolean).join(" · "), value: award.value, tone: "accent", highlight: award.teamIds.includes(team.id)
+        plain: true, image: iconUrl(award.playerId, award.teamIds[0]), initials: initials(award.playerId ? playerName(award.playerId) : teamName(award.teamIds[0])), title: awardName(award), subtitle: [award.title, awardDetail(award)].filter(Boolean).join(" · "), value: award.value, tone: "accent", highlight: award.teamIds.includes(team.id)
       }))
     };
   }

@@ -160,9 +160,11 @@
     ctx.fillStyle = row.rankTone ? toneColor(row.rankTone) : C.muted;
     ctx.font = font(800, 30);
     if (!row.plain) ctx.fillText(String(row.rank ?? ""), x + 40, y + ROW_H / 2);
-    if (!row.plain) avatar(ctx, img, row.initials || initialsOf(row.title), x + 112, y + ROW_H / 2, 28);
-    const valueW = row.bar !== undefined ? 330 : row.plain ? 290 : 230;
-    const textX = x + (row.plain ? 24 : 158), textW = w - (textX - x) - valueW - 16;
+    avatar(ctx, img, row.initials || initialsOf(row.title), x + (row.plain ? 52 : 112), y + ROW_H / 2, row.plain ? 30 : 28);
+    // Plain rows give the value only the room it needs, so long names and long details both fit.
+    ctx.font = font(800, 32);
+    const valueW = row.bar !== undefined ? 330 : row.plain ? Math.min(430, Math.ceil(ctx.measureText(String(row.value ?? "")).width) + 1) : 230;
+    const textX = x + (row.plain ? 100 : 158), textW = w - (textX - x) - valueW - 16;
     ctx.textAlign = "left";
     ctx.fillStyle = C.text;
     ctx.font = font(750, 30);
