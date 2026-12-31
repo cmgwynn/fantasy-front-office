@@ -300,7 +300,7 @@
     const name = position === "DEF" ? `${team} D/ST` : player.fullName || "Player";
     const internalId = typeof ESPN_PLAYER_TO_INTERNAL_ID !== "undefined" ? ESPN_PLAYER_TO_INTERNAL_ID.get(String(player.id)) : "";
     const known = internalId && typeof state !== "undefined" ? state.players?.[internalId] : null;
-    const photo = position === "DEF" ? (typeof teamLogoUrl === "function" ? teamLogoUrl(team) : "") : `https://a.espncdn.com/i/headshots/nfl/players/full/${encodeURIComponent(player.id)}.png`;
+    const photo = position === "DEF" ? (typeof teamLogoUrl === "function" ? teamLogoUrl(team) : "") : (typeof espnHeadshotUrl === "function" ? espnHeadshotUrl(player.id) : "");
     return {
       key: nameKey(known?.name || name, team), id: internalId || `espn_${player.id}`, slot: position, name: known?.name || name, position, team, photo,
       injury: normalizeInjury(player.injuryStatus), points: espnStat(player, week, 0), proj: espnStat(player, week, 1),
@@ -788,6 +788,7 @@
         gd.error = "";
         gd.restored = false;
       } catch (error) {
+        gd.failedAt = Date.now();
         gd.error = `${gd.data ? "Scores may be stale; refresh failed" : "Could not load Gameday"}: ${error.message || "Provider unavailable"}`;
       } finally {
         gd.loading = null;
@@ -817,6 +818,7 @@
     renderSavedManager();
     renderAlertsButton();
     renderGameday();
+    gd.failedAt = 0; // opening Gameday always tries again
     if (!gd.data || Date.now() - gd.loadedAt > REFRESH_MS) refresh();
     if (!gd.timer) gd.timer = setInterval(tick, REFRESH_MS / 4);
   }
@@ -836,6 +838,8 @@
   function ensureData() {
     if (!window.FFOUsage?.isAllowed()) { showConnectedBetaGate(); return Promise.resolve(null); }
     if (gd.data || gd.loading) return gd.loading || Promise.resolve(gd.data);
+    // Views ask again after every load, so without a pause a provider outage becomes a nonstop request loop.
+    if (gd.error && Date.now() - gd.failedAt < REFRESH_MS) return Promise.resolve(null);
     return refresh();
   }
 

@@ -435,14 +435,16 @@ function openPlayerCacheDB() {
     req.onerror = () => reject();
   });
 }
-async function getCachedPlayers(forceRefresh = false) {
+// Sleeper serves the player list from a ten-minute cache, so asking again sooner returns the same 2.6 MB file.
+const PLAYER_FEED_TTL_MS = 600000;
+async function getCachedPlayers(maxAgeMs = 86400000) {
   try {
     const db = await openPlayerCacheDB();
     return new Promise(res => {
       const tx = db.transaction("kv", "readonly").objectStore("kv").get("nfl_players_v1");
       tx.onsuccess = () => {
         const d = tx.result;
-        if (d && (Date.now() - d.ts < 86400000) && !forceRefresh) { markDataSource("players", null, d.ts); res(d.payload); }
+        if (d && Date.now() - d.ts < maxAgeMs) { markDataSource("players", null, d.ts); res(d.payload); }
         else res(null);
       };
       tx.onerror = () => res(null);
@@ -1107,7 +1109,8 @@ function renderInboxAllLeagues() {
   const gameday = window.FFOGameday;
   const data = gameday?.data;
   if (!data) {
-    if (!host.childNodes.length) host.innerHTML = `<p class="draft-empty">Loading your leagues…</p>`;
+    const failed = gameday?.freshness.error;
+    if (failed || !host.childNodes.length) host.innerHTML = `<p class="draft-empty">${failed ? `${draftEscapeHtml(failed)} Open Gameday to retry.` : "Loading your leagues…"}</p>`;
     gameday?.ensureData().then(() => { renderContextBar(); renderInboxAllLeagues(); });
     return;
   }
@@ -1602,11 +1605,16 @@ async function refreshPlayerStatuses() {
   }
 }
 
+// ESPN's originals are about 250 KB each; its resizer returns the same photo at the size shown here for about 20 KB.
+function espnHeadshotUrl(id) {
+  return `https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/${encodeURIComponent(id)}.png&w=240&h=174`;
+}
+
 function avatarUrl(m) {
   if (!m || !m.id || m.id === "0" || m.isPick) return "";
   if (m.isDemo) return "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Ccircle cx='30' cy='21' r='11' fill='%23888'/%3E%3Cpath d='M9 59V49a21 21 0 0 1 42 0v10' fill='%23888'/%3E%3C/svg%3E";
   if (m.photo) return m.photo;
-  if (m.espnId) return `https://a.espncdn.com/i/headshots/nfl/players/full/${encodeURIComponent(m.espnId)}.png`;
+  if (m.espnId) return espnHeadshotUrl(m.espnId);
   if (m.position === "DEF" || m.position === "D/ST") {
     let c = (m.id || m.team || "").toLowerCase().trim();
     if (c === "jac") c = "jax"; if (c === "la") c = "lar";
@@ -2475,13 +2483,23 @@ async function initApp(skipUrlAccountSync = false, forceRefreshSources = false, 
   refreshSeasonDerivedState(state.season);
 
   updateDynamicSeasonLabels();
-  await syncFullSeasonNflSchedule(state.season, forceRefreshSources || Boolean(state.dataErrors.schedule));
+  // These three feeds do not depend on each other, so request them together.
+  const statsRequest = fetchJson(`https://api.sleeper.app/v1/stats/nfl/regular/${state.season}`);
+  statsRequest.catch(() => {}); // reported where it is awaited below
+  const scheduleSync = syncFullSeasonNflSchedule(state.season, forceRefreshSources || Boolean(state.dataErrors.schedule));
 
-  let rawPlayers = await getCachedPlayers(forcePlayerRefresh || forceRefreshSources || Boolean(state.dataErrors.players));
+  const playerMaxAge = forceRefreshSources || state.dataErrors.players ? 0 : forcePlayerRefresh ? PLAYER_FEED_TTL_MS : undefined;
+  let rawPlayers = await getCachedPlayers(playerMaxAge);
+  let playersRequest;
   if (!rawPlayers) {
     setStatus(`Downloading ${state.season} NFL player database (cached for 24h)...`);
+    playersRequest = fetchJson("https://api.sleeper.app/v1/players/nfl");
+    playersRequest.catch(() => {});
+  }
+  await scheduleSync;
+  if (playersRequest) {
     try {
-      rawPlayers = await fetchJson("https://api.sleeper.app/v1/players/nfl");
+      rawPlayers = await playersRequest;
       if (!rawPlayers || typeof rawPlayers !== "object" || Array.isArray(rawPlayers) || !Object.keys(rawPlayers).length) throw new Error("Player database response is empty or invalid.");
       await setCachedPlayers(rawPlayers);
     } catch (error) {
@@ -2515,7 +2533,7 @@ async function initApp(skipUrlAccountSync = false, forceRefreshSources = false, 
   rebuildPlayerTeamIndex();
 
   try {
-    const stData = await fetchJson(`https://api.sleeper.app/v1/stats/nfl/regular/${state.season}`);
+    const stData = await statsRequest;
     for (const [k, v] of Object.entries(stData || {})) state.rawStats[k] = v.stats || v;
     markDataSource("stats");
   } catch (error) { markDataSource("stats", error); }
@@ -7912,7 +7930,8 @@ function renderMyLeaguesStandings() {
   if (!data) {
     api.ensureData();
     section.hidden = false;
-    if (!list.children.length) list.innerHTML = `<p class="comparison-note">Loading your leagues…</p>`;
+    const failed = api.freshness.error;
+    if (failed || !list.children.length) list.innerHTML = `<p class="comparison-note">${failed ? `${draftEscapeHtml(failed)} Open Gameday to retry.` : "Loading your leagues…"}</p>`;
     return;
   }
   const leagues = data.leagues.filter(league => !league.hidden && league.standing);
@@ -10800,7 +10819,7 @@ function saveReloadWorkspace() {
   if (connectionSyncBusy || resumingReloadWorkspace || new URLSearchParams(location.search).get("resume") === "0" || !state.activeLeague || state.activeLeague.isDemo || !state.managers.length) return;
   rememberWorkspaceSelection();
   let backup;
-  try { backup = buildWorkspaceBackup(); } catch (error) {
+  try { backup = buildWorkspaceBackup({ activePlayersOnly: true }); } catch (error) {
     reportReloadWorkspaceError(`Automatic reload snapshot could not be saved: ${error.message}`);
     return Promise.resolve(false);
   }
@@ -10877,7 +10896,16 @@ function leaveWorkspaceSnapshot() {
   if (banner) banner.hidden = true;
 }
 
-function buildWorkspaceBackup() {
+// The reload snapshot is written on every team, week and league change, so it leaves out the thousands of
+// retired and unsigned players that the next sync loads again. Backup files keep everyone.
+function keepActivePlayers(snapshot) {
+  const kept = new Set(snapshot.managers.flatMap(manager => [...(manager.players || []), ...(manager.starters || []), ...(manager.reserve || []), ...(manager.taxi || [])]).map(String));
+  for (const [id, player] of Object.entries(snapshot.players)) if (player.isCurrentNfl || player.isPick || player.yahooId) kept.add(id);
+  const pick = source => Object.fromEntries(Object.entries(source).filter(([id]) => kept.has(id)));
+  return { ...snapshot, players: pick(snapshot.players), rawProj: pick(snapshot.rawProj), rawStats: pick(snapshot.rawStats) };
+}
+
+function buildWorkspaceBackup({ activePlayersOnly = false } = {}) {
   if (!state.activeLeague || !state.managers.length) throw new Error("Connect a league before saving a workspace.");
   const snapshot = Object.fromEntries([
     "season", "week", "provider", "managers", "players", "rawProj", "rawStats",
@@ -10889,7 +10917,7 @@ function buildWorkspaceBackup() {
   ].filter(key => state.activeLeague[key] !== undefined).map(key => [key, state.activeLeague[key]]));
   const backup = {
     format: "fantasy-front-office-workspace", version: 1, savedAt: new Date().toISOString(),
-    snapshot,
+    snapshot: activePlayersOnly ? keepActivePlayers(snapshot) : snapshot,
     ui: {
       teamIndex: Number(document.getElementById("teamSelect").value),
       tab: document.querySelector(".tab-page.active")?.id || "tab-inbox",
