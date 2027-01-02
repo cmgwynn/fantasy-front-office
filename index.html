@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20261231-floor-ceiling-1" />
+  <link rel="stylesheet" href="styles.css?v=20270101-deadline-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -293,6 +293,7 @@
     <!-- TAB 3: TRADE CENTER -->
     <div id="tab-trade" class="tab-page">
       <div class="tool-intro"><h2>Trade Analyzer</h2><p>Compare what you give up and get back. Estimated values; offers are not submitted.</p></div>
+      <p id="tradeWindow" class="trade-window" role="status" hidden></p>
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div class="seg-bar-container">
           <button class="seg-btn active" data-tmode="0">Trade Builder</button>
@@ -379,7 +380,7 @@
 
       <!-- SUB-MODE 2: TRADE FINDER & POSITIONAL NEEDS ANALYSIS -->
       <div id="tmode-2" style="display:none; flex-direction:column; gap:12px;">
-        <section class="card-banner trade-target-controls" aria-label="Generate offers for a player">
+        <section class="card-banner trade-target-controls" data-open-trades aria-label="Generate offers for a player">
           <h3>Find a trade around a player</h3>
           <p class="comparison-note">Choose your team and a target. Comparisons always include your target and can include other players from that partner. A value match is not necessarily a lineup upgrade: both teams' gains, losses and roster-space costs are shown. Nothing is submitted.</p>
           <div class="trade-controls-grid">
@@ -402,14 +403,14 @@
               <div style="font-size:13px; font-weight:800;">TEAM NEEDS & POSITIONAL UPGRADE IDEAS</div>
               <span id="myArchetypeBadge" class="badge badge-green">TITLE CONTENDER</span>
             </div>
-            <div style="font-size:11px; color:var(--text-muted); font-weight:600;">Click any positional card below to filter Trade Finder for that upgrade</div>
+            <div data-open-trades style="font-size:11px; color:var(--text-muted); font-weight:600;">Click any positional card below to filter Trade Finder for that upgrade</div>
           </div>
           <div id="posGradesGrid" class="grade-grid"></div>
           <div id="rosterNeedsSummary" style="background:#10121A; border:1px solid var(--border); border-radius:9px; padding:10px 14px; font-size:12px; line-height:1.5;">
             Connect a league above to generate positional grades, Contender vs. Rebuilder tags, and archetype-matched trade recommendations.
           </div>
         </div>
-        <div class="card-banner" style="padding:12px 16px;">
+        <div class="card-banner" data-open-trades style="padding:12px 16px;">
           <h3>Find positional upgrades instead</h3>
           <p class="comparison-note">These filters apply only to the upgrade ideas below. Grades use active players and your league's starter slots. Partner profiles are inferred from standings, not verified preferences. Balanced ideas cannot hide a rest-of-season loss behind playoff projections.</p>
           <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
@@ -458,7 +459,7 @@
             <span id="finderCountLbl" class="badge badge-blue">0 proposals</span>
           </div>
         </div>
-        <div class="table-wrap"><table id="finderTable"></table></div>
+        <div class="table-wrap" data-open-trades><table id="finderTable"></table></div>
       </div>
     </div>
 
@@ -537,6 +538,7 @@
       </div>
       <canvas id="waiverCanvas" class="chart-canvas" style="height:280px;"></canvas>
       <div class="table-wrap"><table id="waiverTbl"></table></div>
+      <section id="waiverStashes" class="waiver-stashes" aria-label="Injured players worth stashing" hidden></section>
     </div>
 
     <!-- TAB 6: PLAYER ANALYTICS -->
@@ -1220,33 +1222,33 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20261231-floor-ceiling-1"></script>
-<script src="monetization-config.js?v=20261231-floor-ceiling-1"></script>
-<script src="data-fetch.js?v=20261231-floor-ceiling-1"></script>
-<script src="scoring.js?v=20261231-floor-ceiling-1"></script>
-<script src="demo-league.js?v=20261231-floor-ceiling-1"></script>
-<script src="league-records.js?v=20261231-floor-ceiling-1"></script>
-<script src="weekly-recap.js?v=20261231-floor-ceiling-1"></script>
-<script src="season-wrapped.js?v=20261231-floor-ceiling-1"></script>
-<script src="league-history.js?v=20261231-floor-ceiling-1"></script>
-<script src="workspace-backup.js?v=20261231-floor-ceiling-1"></script>
-<script src="playoff-simulator.js?v=20261231-floor-ceiling-1"></script>
-<script src="weekly-matchups.js?v=20261231-floor-ceiling-1"></script>
-<script src="backfield-cards.js?v=20261231-floor-ceiling-1"></script>
-<script src="downfield-cards.js?v=20261231-floor-ceiling-1"></script>
-<script src="player-ranks.js?v=20261231-floor-ceiling-1"></script>
-<script src="analytics-chart.js?v=20261231-floor-ceiling-1"></script>
-<script src="share-cards.js?v=20261231-floor-ceiling-1"></script>
-<script src="feedback.js?v=20261231-floor-ceiling-1"></script>
-<script src="playoff-results.js?v=20261231-floor-ceiling-1"></script>
-<script src="playoff-push.js?v=20261231-floor-ceiling-1"></script>
-<script src="lineup-calls.js?v=20261231-floor-ceiling-1"></script>
-<script src="pickup-planner.js?v=20261231-floor-ceiling-1"></script>
-<script src="waiver-day.js?v=20261231-floor-ceiling-1"></script>
-<script src="league-schedule.js?v=20261231-floor-ceiling-1"></script>
-<script src="usage-metrics.js?v=20261231-floor-ceiling-1"></script>
-<script src="app.js?v=20261231-floor-ceiling-1"></script>
-<script src="release-updates.js?v=20261231-floor-ceiling-1"></script>
-<script src="gameday.js?v=20261231-floor-ceiling-1"></script>
+<script src="pwa.js?v=20270101-deadline-1"></script>
+<script src="monetization-config.js?v=20270101-deadline-1"></script>
+<script src="data-fetch.js?v=20270101-deadline-1"></script>
+<script src="scoring.js?v=20270101-deadline-1"></script>
+<script src="demo-league.js?v=20270101-deadline-1"></script>
+<script src="league-records.js?v=20270101-deadline-1"></script>
+<script src="weekly-recap.js?v=20270101-deadline-1"></script>
+<script src="season-wrapped.js?v=20270101-deadline-1"></script>
+<script src="league-history.js?v=20270101-deadline-1"></script>
+<script src="workspace-backup.js?v=20270101-deadline-1"></script>
+<script src="playoff-simulator.js?v=20270101-deadline-1"></script>
+<script src="weekly-matchups.js?v=20270101-deadline-1"></script>
+<script src="backfield-cards.js?v=20270101-deadline-1"></script>
+<script src="downfield-cards.js?v=20270101-deadline-1"></script>
+<script src="player-ranks.js?v=20270101-deadline-1"></script>
+<script src="analytics-chart.js?v=20270101-deadline-1"></script>
+<script src="share-cards.js?v=20270101-deadline-1"></script>
+<script src="feedback.js?v=20270101-deadline-1"></script>
+<script src="playoff-results.js?v=20270101-deadline-1"></script>
+<script src="playoff-push.js?v=20270101-deadline-1"></script>
+<script src="lineup-calls.js?v=20270101-deadline-1"></script>
+<script src="pickup-planner.js?v=20270101-deadline-1"></script>
+<script src="waiver-day.js?v=20270101-deadline-1"></script>
+<script src="league-schedule.js?v=20270101-deadline-1"></script>
+<script src="usage-metrics.js?v=20270101-deadline-1"></script>
+<script src="app.js?v=20270101-deadline-1"></script>
+<script src="release-updates.js?v=20270101-deadline-1"></script>
+<script src="gameday.js?v=20270101-deadline-1"></script>
 </body>
 </html>

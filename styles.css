@@ -584,6 +584,12 @@ button.my-league:hover { border-color:var(--accent); background:#20262A; }
 .faab-inline-bid input { width:64px; padding:5px 6px; text-align:right; font-weight:800; }
 .waiver-fit-item > .faab-inline-queue { flex-direction:row; align-items:center; gap:6px; flex-shrink:0; }
 .waiver-fit-item .faab-inline-bid span { font-size:12px; color:var(--text-main); }
+.waiver-stashes:not([hidden]) { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+.waiver-stashes h3, .waiver-stashes p { margin:0; }
+.trade-window { margin:0; padding:10px 14px; background:var(--bg-panel); border:1px solid var(--border); border-radius:8px; font-size:13px; line-height:1.5; }
+.trade-window[hidden] { display:none; }
+.trade-window.is-closed { border-color:var(--warn); background:var(--warn-bg); }
+.trades-closed [data-open-trades] { display:none !important; }
 .waiver-targets-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap; margin-top:8px; }
 .waiver-rank-control { display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; color:var(--text-muted); }
 .waiver-rank-control select { min-width:240px; }

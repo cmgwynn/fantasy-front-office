@@ -109,6 +109,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   if (tabId === "tab-bracket") ensurePlayoffForecast();
   if (tabId === "tab-intel") window.FFOGameday?.activate();
   if (tabId === "tab-standings") renderStandingsTab();
+  if (tabId === "tab-trade") renderTradeWindow();
   if (tabId === "tab-trade" && changed && isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
   if (tabId === "tab-trade" && changed) scheduleTradeFinderRender();
   if (ROSTER_TOOLS.has(tabId)) checkRosterChanges(ROSTER_REOPEN_MS);
@@ -865,6 +866,45 @@ function getLiveNflWeek() {
 }
 
 const isViewingOtherWeek = () => Boolean(getLiveNflWeek()) && Number(state.week) !== getLiveNflWeek() && !state.workspaceSnapshot;
+
+// When trading stops. Sleeper closes trades after the last game of its deadline week; 0 and 99 mean there is no deadline.
+const sleeperTradeRules = league => {
+  const week = parseNflWeek(league.settings?.trade_deadline);
+  return { tradeDeadlineWeek: week || 0, tradesOff: Number(league.settings?.disable_trades) === 1, seasonDone: league.status === "complete" };
+};
+
+// Whether the open league can still trade. An unknown deadline counts as open.
+function getTradeWindow(league = state.activeLeague, now = Date.now()) {
+  const open = (text = "") => ({ closed: false, text });
+  if (!league || league.isDemo) return open();
+  const keeps = Number(league.leagueType) > 0;
+  const live = state.currentNflSelection || sleeperNflStateCache.data;
+  const over = league.seasonDone || Number(live?.season) > Number(league.season);
+  const closed = why => ({ closed: true, text: `Trading is closed in ${String(league.name).trim()}. ${why} ${keeps ? "Trade ideas are hidden until it reopens, but you can still compare values in the Trade Builder." : "Trade ideas are hidden for the rest of the season."}` });
+  if (league.tradesOff) return closed("The league has trades turned off.");
+  if (over) return keeps ? open() : closed("The season is over.");
+  if (league.tradeDeadlineAt) {
+    const day = new Date(league.tradeDeadlineAt).toLocaleDateString([], { month: "short", day: "numeric" });
+    return now >= league.tradeDeadlineAt ? closed(`The deadline was ${day}.`) : open(`Trade deadline: ${day}.`);
+  }
+  const week = Number(league.tradeDeadlineWeek) || 0, current = getLiveNflWeek();
+  if (!week) return open();
+  if (current > week) return closed(`The deadline was Week ${week}.`);
+  return open(current === week ? `Last chance to trade: trading closes after this week's final game (Week ${week}).` : `Trade deadline: the end of Week ${week}.`);
+}
+
+function renderTradeWindow() {
+  const trade = getTradeWindow(), note = document.getElementById("tradeWindow"), filter = document.getElementById("dbSrcFilter");
+  note.hidden = !trade.text;
+  note.textContent = trade.text;
+  note.classList.toggle("is-closed", trade.closed);
+  document.getElementById("tab-trade").classList.toggle("trades-closed", trade.closed);
+  const ideas = filter.querySelector('[value="MARKET"]');
+  if (ideas.disabled === trade.closed) return;
+  ideas.disabled = trade.closed;
+  filter.value = trade.closed ? "LEAGUE" : "MARKET";
+  filter.dispatchEvent(new Event("change"));
+}
 
 function goToCurrentWeek() {
   const select = document.getElementById("weekSelect"), week = getLiveNflWeek();
@@ -1634,6 +1674,7 @@ function buildTargetTradeOffers(myIndex, targetId, size = "all", goal = "balance
 }
 
 function generateTargetTradeOffers() {
+  if (getTradeWindow().closed) { renderTradeWindow(); document.getElementById("tradeTargetResults").replaceChildren(); return; }
   const result = buildTargetTradeOffers(Number(document.getElementById("tradeTeamA").value),
     document.getElementById("tradeTargetPlayer").value, document.getElementById("tradeTargetPackage").value,
     document.getElementById("tradeTargetGoal").value);
@@ -2909,7 +2950,7 @@ async function syncUserAccount({ leagueKey = "", season = state.season } = {}) {
         totalTeams: totTeams, leagueType: st.type || 0, draftRounds: st.draft_rounds || 4,
         playoffTeams: pTeams, playoffWeekStart: pStart, playoffSeedType: st.playoff_seed_type || 0,
         playoffRoundType: st.playoff_round_type || 0, playoffType: Number.isFinite(st.playoff_type) ? st.playoff_type : null,
-        rosterPositions: o.roster_positions || [], scoringSettings: o.scoring_settings || {}
+        rosterPositions: o.roster_positions || [], scoringSettings: o.scoring_settings || {}, ...sleeperTradeRules(o)
       };
     });
     const sel = document.getElementById("leagueSelect");
@@ -3194,7 +3235,7 @@ async function syncEspnAccount({ leagueKey = "", season = state.season } = {}) {
         draftRounds: settings.draftSettings?.numRounds || 15,
         playoffTeams: settings.scheduleSettings?.playoffTeamCount || 6,
         playoffWeekStart: settings.scheduleSettings?.playoffMatchupPeriodLength ? 15 : 15,
-        playoffSeedType: 0, playoffRoundType: 0,
+        playoffSeedType: 0, playoffRoundType: 0, tradeDeadlineAt: Number(settings.tradeSettings?.deadlineDate) || 0,
         rosterPositions: normalizeEspnRosterPositions(settings.rosterSettings?.lineupSlotCounts),
         scoringSettings: normalizeEspnScoring(settings.scoringSettings), espnData: data
       };
@@ -3507,6 +3548,7 @@ async function loadLeague(idx) {
       state.activeLeague.playoffWeekStart = st.playoff_week_start > 0 ? st.playoff_week_start : (state.activeLeague.playoffTeams <= 4 ? 16 : 15);
       state.activeLeague.playoffSeedType = st.playoff_seed_type || 0;
       state.activeLeague.playoffRoundType = st.playoff_round_type || 0;
+      Object.assign(state.activeLeague, sleeperTradeRules(lgMeta));
       markDataSource("leagueSettings");
     }
   } catch (error) {
@@ -4803,12 +4845,16 @@ function renderTradeFinder() {
   }
 
   const diag = computeLeaguePositionalGrades(myIdx);
+  // The grades stay useful after the deadline. The ideas do not, and they are the slow part.
+  const tradesClosed = getTradeWindow().closed;
   const myArch = classifyManagerArchetype(myTm);
   const myArchBadgeEl = document.getElementById("myArchetypeBadge");
   if (myArchBadgeEl) {
     myArchBadgeEl.textContent = `${myArch.label} (${[`RANK #${myTm.currentRank}`, playoffSummary(myTm).toUpperCase()].filter(Boolean).join(" • ")})`;
     myArchBadgeEl.className = `badge ${myArch.badgeCls}`;
   }
+
+  if (tradesClosed) { tbody.replaceChildren(); document.getElementById("finderCountLbl").textContent = "0 proposals"; return; }
 
   const rawPosSel = document.getElementById("finderPos")?.value || "AUTO";
   const targetPos = rawPosSel === "AUTO" ? diag.weakestPos : rawPosSel;
@@ -5395,6 +5441,15 @@ function getSuggestedFaabBid(player) {
   return estimateFaabBid(player, faabState.budget, getQueuedFaabTotal(), faabState.strategy, faabState.weeksRemaining);
 }
 
+// Who may be suggested as a drop: never a player on bye, or one worth more than the player coming in. Kickers and defenses
+// are replaceable. In a redraft league's last week only this week's points matter.
+function canSuggestDrop(player, add, league = state.activeLeague) {
+  if (isKickerOrDefense(player)) return true;
+  if (player.byeWeek > 0 && player.byeWeek === state.week) return false;
+  if (!league?.leagueType && !league?.isDemo && !getWeeksLeftAfterThis()) return Number(player.projectedPoints || 0) < Number(add.projectedPoints || 0);
+  return Number(player.baseValue || 0) <= Number(add.baseValue || 0);
+}
+
 function getFaabDropCandidates(manager, addPlayer) {
   if (!manager || !addPlayer) return [];
   const starters = new Set((manager.starters || []).filter(Boolean).map(String));
@@ -5426,10 +5481,11 @@ function renderFaabPlanner() {
     const player = state.players[claim.playerId];
     const manager = state.managers[parseInt(document.getElementById("teamSelect")?.value || "0", 10)];
     const dropCandidates = getFaabDropCandidates(manager, player);
-    if (!claim.dropChoiceSet && !claim.dropPlayerId && dropCandidates[0]) {
-      claim.dropPlayerId = dropCandidates[0].id;
-      claim.dropPlayerName = dropCandidates[0].name;
-      claim.dropProjection = Number(dropCandidates[0].projectedPoints) || 0;
+    const suggestedDrop = !claim.dropChoiceSet && !claim.dropPlayerId && dropCandidates.find(candidate => canSuggestDrop(candidate, player));
+    if (suggestedDrop) {
+      claim.dropPlayerId = suggestedDrop.id;
+      claim.dropPlayerName = suggestedDrop.name;
+      claim.dropProjection = Number(suggestedDrop.projectedPoints) || 0;
       claim.dropChoiceSet = true;
     }
     const invalidDrop = claim.dropPlayerId && !dropCandidates.some(candidate => candidate.id === claim.dropPlayerId);
@@ -5467,7 +5523,7 @@ function toggleFaabClaim(playerId, bidOverride = null) {
   if (existingIndex >= 0) faabState.claims.splice(existingIndex, 1);
   else {
     const manager = state.managers[parseInt(document.getElementById("teamSelect")?.value || "0", 10)];
-    const drop = getFaabDropCandidates(manager, player)[0] || null;
+    const drop = getFaabDropCandidates(manager, player).find(candidate => canSuggestDrop(candidate, player)) || null;
     faabState.claims.push({
       playerId, playerName: player.name, position: player.position, bid: bidOverride ?? getSuggestedFaabBid(player),
       dropPlayerId: drop?.id || "", dropPlayerName: drop?.name || "", dropProjection: drop ? Number(drop.projectedPoints) || 0 : null,
@@ -5590,11 +5646,38 @@ function getWaiverRankMetric(player, mode, pf = "ALL") {
   return null;
 }
 
+const SIDELINED = new Set(["Out", "IR", "PUP", "Suspended", "Sus", "Doubtful", "NA", "COV", "DNR"]);
+const isSidelined = player => SIDELINED.has(player?.injuryStatus);
+const isKickerOrDefense = player => ["K", "DEF"].includes(player?.position);
+const getWeeksLeftAfterThis = () => Math.max(0, Math.max(...getPlayoffWeeksForActiveLeague()) - Number(state.week));
+
+// Players worth a pickup this week come first. Injured ones are listed apart by getWaiverStashes.
 function getWaiverCandidates(manager, pf = "ALL", reviewPlayerId = "", mode = 0) {
   if (getScoringDecisionIssue(manager?.players || [])) return [];
+  // In the last week, someone who has already played or is off has nothing left to give, unless the league keeps players.
+  const lastWeek = !state.activeLeague?.isDemo && !getWeeksLeftAfterThis();
+  const lastChance = player => lastWeek && (!state.activeLeague?.leagueType || isKickerOrDefense(player));
+  const pool = getWaiverPool(pf).filter(player => String(player.id) === reviewPlayerId || (!isSidelined(player) &&
+    !(isKickerOrDefense(player) && player.byeWeek === state.week) && !(lastChance(player) && (getPlayerGameDayStatus(player).locked || player.byeWeek === state.week))));
+  return rankWaiverPool(pool, manager, pf, reviewPlayerId, mode);
+}
+
+const STASH_LIMIT = 3, STASH_WEEKS = 2;
+// An injured player is a stash only when they are worth more than the healthy players you could add at their position,
+// and only when they can still pay off: in leagues that keep players, or with at least two more weeks to play.
+function getWaiverStashes(manager, pf = "ALL") {
+  if (getScoringDecisionIssue(manager?.players || [])) return [];
+  if (!state.activeLeague?.leagueType && getWeeksLeftAfterThis() < STASH_WEEKS) return [];
+  const pool = getWaiverPool(pf).filter(player => !isKickerOrDefense(player));
+  const best = {};
+  pool.filter(player => !isSidelined(player)).forEach(player => { best[player.position] = Math.max(best[player.position] || 0, player.baseValue || 0); });
+  return pool.filter(player => isSidelined(player) && player.baseValue > (best[player.position] || 0))
+    .sort((a, b) => b.baseValue - a.baseValue).slice(0, STASH_LIMIT);
+}
+
+function getWaiverPool(pf) {
   const rostered = new Set(state.managers.flatMap(roster => roster.players || []).map(String));
-  const rosterNeeds = getWaiverRosterNeeds(manager);
-  const pool = Object.values(state.players).filter(p => {
+  return Object.values(state.players).filter(p => {
     if (Boolean(p.isDemo) !== Boolean(state.activeLeague?.isDemo)) return false;
     if (p.importedLeagueKey && p.importedLeagueKey !== getNewsletterLeagueKey()) return false;
     if (p.isPick || p.projectionScoringIssue || rostered.has(String(p.id))) return false;
@@ -5603,7 +5686,12 @@ function getWaiverCandidates(manager, pf = "ALL", reviewPlayerId = "", mode = 0)
     if (pf === "FLEX" && !["RB","WR","TE"].includes(p.position)) return false;
     if (pf !== "ALL" && pf !== "FLEX" && p.position !== pf) return false;
     return p.projectedPoints > 1 || p.seasonPpg > 2;
-  }).map(player => ({ ...player, waiverFitScore: rosterNeeds.fitByPosition[player.position] || (pf === "FLEX" ? rosterNeeds.fitByPosition.FLEX || 0 : 0), waiverRankMetric: getWaiverRankMetric(player, mode, pf) }));
+  });
+}
+
+function rankWaiverPool(players, manager, pf, reviewPlayerId, mode) {
+  const rosterNeeds = getWaiverRosterNeeds(manager);
+  const pool = players.map(player => ({ ...player, waiverFitScore: rosterNeeds.fitByPosition[player.position] || (pf === "FLEX" ? rosterNeeds.fitByPosition.FLEX || 0 : 0), waiverRankMetric: getWaiverRankMetric(player, mode, pf) }));
   const pinned = (a, b) => Number(String(b.id) === reviewPlayerId) - Number(String(a.id) === reviewPlayerId);
   if (mode === 1 || mode === 2) {
     return pool.filter(player => player.waiverRankMetric !== null || String(player.id) === reviewPlayerId)
@@ -5661,9 +5749,20 @@ function renderWaiversTab() {
       <td>${renderFaabQueueButton(fa, queuedIndex >= 0)}</td>`;
     tbody.appendChild(tr);
   });
+  renderWaiverStashes(selectedManager, pf);
   renderFaabPlanner();
   void renderPortfolioClaimPlan();
   drawWaiverChart();
+}
+
+function renderWaiverStashes(manager, pf) {
+  const section = document.getElementById("waiverStashes");
+  const stashes = manager ? getWaiverStashes(manager, pf) : [];
+  section.hidden = !stashes.length;
+  section.innerHTML = stashes.length ? `<h3>Injured, but worth stashing</h3><p class="comparison-note">They will not help you in Week ${state.week}. Each has more ${state.activeLeague.leagueType ? "long-term" : "rest-of-season"} value than any healthy free agent at the position, so add one only if you have a spot to spare.</p>${stashes.map(player => {
+    const queued = faabState.claims.find(claim => claim.playerId === player.id);
+    return `<div class="waiver-fit-item"><div>${renderPlayerProfile(player, `${player.injuryStatus} · ${player.seasonPpg.toFixed(1)} points per game · ${player.baseValue.toLocaleString()} trade value`)}</div><div class="faab-inline-queue">${renderFaabBidInput(player, queued ? queued.bid : getSuggestedFaabBid(player), Boolean(queued))}${renderFaabQueueButton(player, Boolean(queued))}</div></div>`;
+  }).join("")}` : "";
 }
 
 function drawWaiverChart() {
@@ -5981,7 +6080,7 @@ function renderSosTab() {
   const tbl = document.getElementById("sosTable");
   if (!tbl) return;
   const subjectHeader = scope === "ALL" ? "NFL Team" : "Player / Unit";
-  const showActionCol = scope !== "ALL";
+  const showActionCol = scope !== "ALL" && !getTradeWindow().closed;
   tbl.innerHTML = `<thead><tr><th style="width:55px;">Rank</th><th style="text-align:left;min-width:230px;">${subjectHeader}</th>${weekHeadersHTML}<th style="width:155px;">Window Avg DvP</th><th style="width:165px;">Schedule Grade</th>${showActionCol ? '<th style="width:135px;">Trade Action</th>' : ''}</tr></thead><tbody></tbody>`;
   const tbody = tbl.querySelector("tbody");
 
@@ -6114,7 +6213,7 @@ function getPortfolioClaimDrop(roster, addPlayer, league = state.activeLeague) {
     const points = league?.isDemo || (league === state.activeLeague && !player.projectionScoringIssue) ? player.projectedPoints :
       scoreConfiguredStats(state.rawProj[player.id], league?.scoringSettings || {}, player.position, league?.provider).points;
     return points === null ? [] : [{ ...player, projectedPoints: points }];
-  }).sort((a, b) => a.projectedPoints - b.projectedPoints || Number(a.baseValue || 0) - Number(b.baseValue || 0))[0] || null;
+  }).filter(player => canSuggestDrop(player, addPlayer, league)).sort((a, b) => a.projectedPoints - b.projectedPoints || Number(a.baseValue || 0) - Number(b.baseValue || 0))[0] || null;
 }
 
 function buildPortfolioClaimSuggestions(entries) {
@@ -6152,6 +6251,7 @@ function buildPortfolioClaimSuggestions(entries) {
       });
     }
     const available = playerPool.filter(player => !owned.has(player.id) && Boolean(player.isDemo) === Boolean(league.isDemo) &&
+      !isSidelined(player) && player.byeWeek !== state.week && !getPlayerGameDayStatus(player).locked &&
       (!player.importedLeagueKey || player.importedLeagueKey === getNewsletterLeagueKey(league))).flatMap(player => {
       const points = league.isDemo || (league === state.activeLeague && !player.projectionScoringIssue) ? player.projectedPoints :
         scoreConfiguredStats(state.rawProj[player.id], league.scoringSettings || {}, player.position, league.provider).points;
@@ -6164,6 +6264,7 @@ function buildPortfolioClaimSuggestions(entries) {
       const player = candidates.find(candidate => !saved.claims.some(claim => String(claim.playerId) === String(candidate.id)));
       if (!player) return;
       const drop = getPortfolioClaimDrop(roster, player, league);
+      if (!drop && !need.gap) return; // Depth is not worth a player you would rather keep.
       const waiverRank = Number(roster.waiverPriority) || 0;
       const waiverRankBonus = waiverRank > 0 && waiverRank <= rosters.length ? (rosters.length - waiverRank + 1) * 2 : 0;
       suggestions.push({
@@ -6204,7 +6305,7 @@ async function renderPortfolioClaimPlan(forceRefresh = false) {
     const queued = readFaabStateForLeague(item.league).claims.some(claim => String(claim.playerId) === String(item.player.id));
     const faabRemaining = Math.max(0, readFaabStateForLeague(item.league).budget - readFaabStateForLeague(item.league).claims.reduce((sum, claim) => sum + Math.max(0, Number(claim.bid) || 0), 0));
     const waiverLabel = item.waiverPriority ? `Waiver #${item.waiverPriority}` : "Waiver priority unavailable";
-    return `<article class="portfolio-claim-group"><div class="portfolio-claim-group-heading"><strong>${draftEscapeHtml(item.league.name)} · ${draftEscapeHtml(item.roster.name)}</strong><span>${draftEscapeHtml(waiverLabel)} · $${faabRemaining} FAAB · ${draftEscapeHtml(item.need.label)}</span></div><div class="portfolio-claim-row">${renderPlayerProfile(item.player, `${Number(item.player.projectedPoints || 0).toFixed(1)} projected · +${Number(item.player.vorpScore || 0).toFixed(1)} VORP`)}<span class="portfolio-claim-drop">${item.drop ? `Drop candidate: ${draftEscapeHtml(item.drop.name)} (${Number(item.drop.projectedPoints || 0).toFixed(1)} projected)` : "No unlocked bench drop candidate"}</span><button type="button" class="btn-builder-action" data-portfolio-claim="${draftEscapeHtml(item.player.id)}" data-portfolio-league="${item.leagueIndex}" data-portfolio-drop="${draftEscapeHtml(item.drop?.id || "")}" data-portfolio-bid="${item.bid}" ${queued ? "disabled" : ""}>${queued ? "Already queued" : `Queue $${item.bid}`}</button></div></article>`;
+    return `<article class="portfolio-claim-group"><div class="portfolio-claim-group-heading"><strong>${draftEscapeHtml(item.league.name)} · ${draftEscapeHtml(item.roster.name)}</strong><span>${draftEscapeHtml(waiverLabel)} · $${faabRemaining} FAAB · ${draftEscapeHtml(item.need.label)}</span></div><div class="portfolio-claim-row">${renderPlayerProfile(item.player, `${Number(item.player.projectedPoints || 0).toFixed(1)} projected · +${Number(item.player.vorpScore || 0).toFixed(1)} VORP`)}<span class="portfolio-claim-drop">${item.drop ? `Drop candidate: ${draftEscapeHtml(item.drop.name)} (${Number(item.drop.projectedPoints || 0).toFixed(1)} projected)` : "Nobody on your bench is worth dropping for them"}</span><button type="button" class="btn-builder-action" data-portfolio-claim="${draftEscapeHtml(item.player.id)}" data-portfolio-league="${item.leagueIndex}" data-portfolio-drop="${draftEscapeHtml(item.drop?.id || "")}" data-portfolio-bid="${item.bid}" ${queued ? "disabled" : ""}>${queued ? "Already queued" : `Queue $${item.bid}`}</button></div></article>`;
   }).join("") : `<div class="draft-empty">No verified claim suggestions match your tracked rosters. Missing scoring inputs can exclude candidates; review scoring coverage before assuming there are no useful pickups.</div>`;
 }
 
@@ -6956,7 +7057,7 @@ function getManagerPositionCounts(manager) {
 }
 
 function buildOpponentAwareRecommendations(manager) {
-  if (!manager || !state.activeLeague || state.managers.length < 2) return [];
+  if (!manager || !state.activeLeague || state.managers.length < 2 || getTradeWindow().closed) return [];
   const requirements = getBasePositionSlotCounts(state.activeLeague.rosterPositions || []);
   const ownedCounts = getManagerPositionCounts(manager);
   const starters = new Set((manager.starters || []).map(String));
@@ -7052,7 +7153,7 @@ function buildWeeklyRecommendations(waiverCandidates) {
       priority: 55 + Math.min(20, gain), level: gain >= 5 ? "high" : "normal",
       type: "Waiver", playerId: player.id, projectedGain: gain, title: `Evaluate ${player.name}`,
       comparisonPlayerId: drop?.id,
-      detail: `${player.position} · optimized lineup ${optimal.total.toFixed(1)} → ${proposed.total.toFixed(1)} projected pts. ${drop ? `Drop candidate: ${drop.name}.` : "No unlocked bench drop; check roster space."} Suggested $${bid}; verify remaining FAAB before submitting.`,
+      detail: `${player.position} · optimized lineup ${optimal.total.toFixed(1)} → ${proposed.total.toFixed(1)} projected pts. ${drop ? `Drop candidate: ${drop.name}.` : "Nobody on your bench is worth dropping for them; check roster space."} Suggested $${bid}; verify remaining FAAB before submitting.`,
       value: gain > 0 ? `+${gain.toFixed(1)} lineup pts` : "Depth option",
       confidence: "Low", actionKind: "waivers"
     });
@@ -10966,6 +11067,7 @@ function renderAllViews(teamIdx) {
   renderDecisionDataStatus();
   renderRosterTab(teamIdx); renderPowerTab();
   if (document.getElementById("tab-roster")?.classList.contains("active")) refreshRosterGames();
+  renderTradeWindow();
   renderTradeBuilderSide(true); renderTradeBuilderSide(false);
   updateTradeEvaluation(); renderTradeTargets(); scheduleTradeFinderRender();
   if (isTradeDatabaseOpen()) scheduleTradeDatabaseRender();
@@ -11698,7 +11800,8 @@ function buildWorkspaceBackup({ activePlayersOnly = false } = {}) {
   ].map(key => [key, state[key]]));
   snapshot.activeLeague = Object.fromEntries([
     "provider", "isDemo", "leagueId", "name", "season", "totalTeams", "leagueType", "draftRounds",
-    "playoffTeams", "playoffWeekStart", "playoffSeedType", "playoffRoundType", "rosterPositions", "scoringSettings"
+    "playoffTeams", "playoffWeekStart", "playoffSeedType", "playoffRoundType", "rosterPositions", "scoringSettings",
+    "tradeDeadlineWeek", "tradeDeadlineAt", "tradesOff", "seasonDone"
   ].filter(key => state.activeLeague[key] !== undefined).map(key => [key, state.activeLeague[key]]));
   const backup = {
     format: "fantasy-front-office-workspace", version: 1, savedAt: new Date().toISOString(),
