@@ -492,9 +492,32 @@
     }).join("")}</div>`;
   }
 
-  function renderAlerts(alerts) {
-    if (!alerts.length) return "";
-    return `<section class="gd-alerts" aria-label="Lineup alerts"><h3>Fix before kickoff <span class="gameday-count">${alerts.length}</span></h3><div class="gd-alert-list">${alerts.slice(0, 12).map(alert => `<button type="button" class="gd-alert is-${alert.level}" data-gd-key="a${esc(alert.league)}${esc(alert.player.key)}"${canManage(alert.leagueKey) ? ` data-gameday-manage="${esc(alert.leagueKey)}" title="Open the lineup in ${esc(alert.league)}"` : " disabled"}>${alert.player.empty ? '<span class="gd-photo" style="width:28px;height:28px"><b>!</b></span>' : photo(alert.player, 28)}<div><strong>${esc(alert.player.empty ? alert.text : alert.player.name)}</strong><small>${esc(alert.player.empty ? alert.league : `${alert.text} · ${alert.league}`)}</small></div></button>`).join("")}</div></section>`;
+  // Open on computers. On phones a fold starts closed unless the person left it open (phoneFoldOpen in app.js).
+  const foldOpen = key => typeof phoneFoldOpen !== "function" || phoneFoldOpen(key) ? " open" : "";
+
+  // Lineup and pickup moves with points, from the same plan as My Roster and Waiver Planner.
+  function collectMoves(leagues, data) {
+    gd.movesPending = false;
+    const planner = window.FFOPickups;
+    if (!planner?.gamedayMoves || !data.projections) return [];
+    return leagues.filter(league => league.me && !league.error).flatMap(league => {
+      const { pending, moves } = planner.gamedayMoves(league, data);
+      if (pending) gd.movesPending = true;
+      return moves.map(move => ({ ...move, league }));
+    }).sort((a, b) => Number(b.urgent) - Number(a.urgent) || (b.gain || 0) - (a.gain || 0));
+  }
+
+  function renderMove(move) {
+    const player = move.face && typeof state !== "undefined" && state.players?.[move.face.id];
+    const face = move.face ? photo({ ...move.face, photo: player && typeof avatarUrl === "function" ? avatarUrl(player) : "" }, 28) : '<span class="gd-photo" style="width:28px;height:28px"><b>⇄</b></span>';
+    return `<button type="button" class="gd-alert is-move${move.urgent ? " is-danger" : ""}" data-gd-key="m${esc(move.league.key)}${esc(move.title)}" data-gameday-manage="${esc(move.league.key)}" data-gameday-tab="${esc(move.tab)}">${face}<div><strong>${esc(move.title)}</strong><small>${esc(move.league.name)} · ${esc(move.detail)}</small></div>${move.gain === null ? "" : `<b class="gd-move-gain">+${fmt(move.gain)}</b>`}</button>`;
+  }
+
+  function renderAlerts(alerts, moves = []) {
+    const covered = new Set(moves.flatMap(move => move.players.map(id => `${move.league.key}|${id}`)));
+    alerts = alerts.filter(alert => alert.player.empty ? !moves.some(move => move.league.key === alert.leagueKey && move.fills) : !covered.has(`${alert.leagueKey}|${alert.player.id}`));
+    if (!alerts.length && !moves.length) return "";
+    return `<section class="gd-alerts" aria-label="Lineup alerts"><h3>Fix before kickoff <span class="gameday-count">${alerts.length + moves.length}</span></h3><div class="gd-alert-list">${moves.map(renderMove).join("")}${alerts.slice(0, 12).map(alert => `<button type="button" class="gd-alert is-${alert.level}" data-gd-key="a${esc(alert.league)}${esc(alert.player.key)}"${canManage(alert.leagueKey) ? ` data-gameday-manage="${esc(alert.leagueKey)}" title="Open the lineup in ${esc(alert.league)}"` : " disabled"}>${alert.player.empty ? '<span class="gd-photo" style="width:28px;height:28px"><b>!</b></span>' : photo(alert.player, 28)}<div><strong>${esc(alert.player.empty ? alert.text : alert.player.name)}</strong><small>${esc(alert.player.empty ? alert.league : `${alert.text} · ${alert.league}`)}</small></div></button>`).join("")}</div></section>`;
   }
 
   function renderPlayerRow(player) {
@@ -675,15 +698,16 @@
     return `<article class="gd-card${state}" data-gd-key="${esc(league.key)}">${head}${renderStanding(league.standing)}${renderTeamPicker(league)}
       <div class="gd-score">${sideBlock(me, true)}${sideBlock(opp, false)}</div>${winBar}
       ${me.projected === null || opp?.projected === null ? `<p class="gd-none">Scoring inputs incomplete${opp ? ": win probability requires projected totals for both teams" : ""}. Actual scores and players remaining are still shown.</p>` : ""}
+      <details class="phone-fold gd-lineups" data-phone-fold="lineups-${esc(league.key)}" data-gd-key="lineups"${foldOpen(`lineups-${league.key}`)}><summary>${opp ? "Both lineups" : "Your lineup"}</summary>
       ${opp ? renderDuel(league) : `<ul class="gd-players">${me.players.map(renderPlayerRow).join("")}</ul>`}
-      <footer class="gd-card-foot"><button type="button" class="gd-details" data-gameday-lineup="${esc(league.key)}" data-lineup-side="me" aria-haspopup="dialog">Matchup details</button>${pct === null ? "" : `<small title="Fantasy Front Office's own live model (projections plus remaining game time). It can differ a few points from Sleeper's or ESPN's in-app odds.">Win odds: FFO model${estimated ? " · baseline estimate" : ""}</small>`}</footer>
+      <footer class="gd-card-foot"><button type="button" class="gd-details" data-gameday-lineup="${esc(league.key)}" data-lineup-side="me" aria-haspopup="dialog">Matchup details</button>${pct === null ? "" : `<small title="Fantasy Front Office's own live model (projections plus remaining game time). It can differ a few points from Sleeper's or ESPN's in-app odds.">Win odds: FFO model${estimated ? " · baseline estimate" : ""}</small>`}</footer></details>
     </article>`;
   }
 
   function renderRooting(rooting) {
     const list = (title, entries, kind) => `<div class="gd-root-col is-${kind}"><h4>${title}</h4>${entries.length ? `<ul>${entries.slice(0, 8).map(entry => `<li data-gd-key="r${kind}${esc(entry.player.key)}">${photo(entry.player, 26)}<span><strong>${esc(entry.player.name)}</strong><small>${esc(kind === "conflicted" ? `For ${entry.cheer.length} · against ${entry.against.length}` : `${(kind === "cheer" ? entry.cheer : entry.against).length} league${(kind === "cheer" ? entry.cheer : entry.against).length === 1 ? "" : "s"} · ${entry.player.gameLabel || ""}`)}</small></span></li>`).join("")}</ul>` : '<p class="gd-none">Nobody yet</p>'}</div>`;
     if (!rooting.cheer.length && !rooting.against.length && !rooting.conflicted.length) return "";
-    return `<section class="gd-rooting" aria-label="Rooting guide"><h3>Rooting guide</h3><div class="gd-root-grid">${list("Cheer for", rooting.cheer, "cheer")}${list("Root against", rooting.against, "against")}${list("Conflicted", rooting.conflicted, "conflicted")}</div></section>`;
+    return `<details class="phone-fold gd-rooting" data-phone-fold="rooting" data-gd-key="rooting"${foldOpen("rooting")}><summary>Rooting guide</summary><section aria-label="Rooting guide"><h3>Rooting guide</h3><div class="gd-root-grid">${list("Cheer for", rooting.cheer, "cheer")}${list("Root against", rooting.against, "against")}${list("Conflicted", rooting.conflicted, "conflicted")}</div></section></details>`;
   }
 
   function renderGamedayHtml(data) {
@@ -694,7 +718,7 @@
     const alerts = buildAlerts(visible);
     const rooting = buildRooting(visible);
     const cards = visible.length ? visible.map(renderLeagueCard).join("") : `<div class="gd-empty"><strong>No in-season leagues to show</strong><p>Open Saved leagues below to show hidden leagues or add another.</p></div>`;
-    return `${gd.error ? `<p class="gd-error" role="alert">${esc(gd.error)}</p>` : ""}${renderStrip(data.scoreboard)}${renderAlerts(alerts)}<div class="gd-cards">${cards}</div>${renderRooting(rooting)}`;
+    return `${gd.error ? `<p class="gd-error" role="alert">${esc(gd.error)}</p>` : ""}${renderStrip(data.scoreboard)}${renderAlerts(alerts, collectMoves(visible, data))}<div class="gd-cards">${cards}</div>${renderRooting(rooting)}`;
   }
 
   function syncAttributes(from, to) {
@@ -889,6 +913,9 @@
     if (typeof openProviderInCurrentTab === "function") openProviderInCurrentTab(url);
     else window.open(url, "_blank", "noopener,noreferrer");
   }
+
+  // The moves need later weeks and player roles, which can arrive after the scores.
+  document.addEventListener("ffo:gameday-data", () => { if (gd.movesPending && gd.data && isActive()) renderGameday(); });
 
   document.addEventListener("click", event => {
     const lineup = event.target.closest("[data-gameday-lineup]");
