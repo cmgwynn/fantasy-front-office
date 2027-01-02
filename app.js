@@ -104,6 +104,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
   }
   if (tabId === "tab-draft") {
     ensureWeeklyMatchups().then(() => { if (targetPage.classList.contains("active")) renderDraftRoom(); });
+    openLiveDraft();
   }
   if (tabId === "tab-wrapped") FFOWrapped.load();
   if (tabId === "tab-report") FFODraftReport.load();
@@ -386,6 +387,11 @@ let draftLivePolling = null;
 let draftLiveLoadVersion = 0;
 let draftLiveBusy = false;
 let draftLiveFollowing = false;
+let draftLiveFailures = 0;
+let draftLiveTrades = { draftId: "", at: 0, rows: [] };
+let draftAutoChecked = "";
+// Sleeper's season-long draft positions and projections, one entry per season.
+const draftSeasonRows = new Map();
 const faabState = { budget: 100, weeksRemaining: 12, strategy: "balanced", claims: [], loadedKey: "" };
 const weeklyMatchupLoads = new Map();
 const weeklyMatchupData = new Map();
@@ -2504,8 +2510,6 @@ function recalcAllPlayers() {
     m.byeWeek = m.isDemo ? 0 : CURRENT_BYE_WEEKS[m.team] || 0;
     m.projectedPoints = computeLeagueProj(m, state.rawProj[pid], rules);
     const s = state.rawStats[pid];
-    const adpValue = Number(state.rawProj[pid]?.adp_dd_ppr);
-    m.adp = Number.isFinite(adpValue) && adpValue > 0 && adpValue < 500 ? adpValue : null;
     const seed = ((m.team || "NFL").charCodeAt(0) * 11 + (m.name || "P").charCodeAt(0) * 5) % 19;
 
     const nativeSeason = state.activeLeague?.provider === "espn" && s?.ffoContext === `${getLeagueRecordsKey()}:${state.week}`;
@@ -8794,10 +8798,10 @@ function validateDraftCompanion(companion) {
     throw new Error("Invalid saved draft companion.");
   }
   for (const picks of [companion.manualPicks, companion.livePicks]) {
-    const ids = new Set();
+    const ids = new Set(), gapsAllowed = picks === companion.livePicks;
     if (picks.length > 960) throw new Error("Draft exceeds the supported pick limit.");
     picks.forEach((pick, index) => {
-      if (pick.overallPick !== index + 1 || typeof pick.playerId !== "string" || !pick.playerId ||
+      if ((gapsAllowed ? !Number.isInteger(pick.overallPick) || pick.overallPick <= (picks[index - 1]?.overallPick || 0) : pick.overallPick !== index + 1) || typeof pick.playerId !== "string" || !pick.playerId ||
           !Number.isInteger(pick.teamSlot) || pick.teamSlot < 1 || pick.teamSlot > 32 || ids.has(pick.playerId)) {
         throw new Error("Saved draft picks are missing, duplicated or invalid.");
       }
@@ -8810,6 +8814,7 @@ function validateDraftCompanion(companion) {
       !Number.isInteger(settings.slot) || settings.slot < 1 || settings.slot > settings.teams ||
       !["standard", "half", "ppr"].includes(settings.scoring) || settings.rosterFormat !== "league" ||
       !Array.isArray(settings.starterSlots) || !settings.starterSlots.length ||
+      (settings.pickOwners && typeof settings.pickOwners !== "object") ||
       settings.starterSlots.some(slot => !["QB", "RB", "WR", "TE", "K", "DEF"].some(pos => isPosEligible(pos, slot))))) {
     throw new Error("Unsupported saved Sleeper draft settings.");
   }
@@ -8818,12 +8823,17 @@ function validateDraftCompanion(companion) {
 function buildCompanionBoard(settings = getActiveDraftSettings()) {
   const records = draftCompanion.mode === "manual" ? draftCompanion.manualPicks : draftCompanion.livePicks;
   const picks = records.map(record => {
-    const player = state.players[record.playerId];
+    // Someone added to Sleeper since the page loaded is still shown by the name on the pick.
+    const player = state.players[record.playerId] || (record.name ? { id: record.playerId, name: record.name, position: record.position || "", team: record.team || "FA" } : null);
     if (!player) throw new Error(`Draft player ${record.playerId} is not in the loaded database. Refresh player data before following this draft.`);
     return { player, overallPick: record.overallPick, teamSlot: record.teamSlot,
       round: Math.floor((record.overallPick - 1) / settings.teams) + 1, isUserPick: record.teamSlot === settings.slot };
   });
-  return { picks, draftedIds: new Set(records.map(pick => pick.playerId)), nextPick: records.length + 1,
+  // Keepers can sit on later picks before the draft reaches them, so the next pick is the first empty one.
+  const takenPicks = new Set(records.map(pick => pick.overallPick));
+  let nextPick = 1;
+  while (takenPicks.has(nextPick)) nextPick++;
+  return { picks, draftedIds: new Set(records.map(pick => pick.playerId)), nextPick, takenPicks,
     complete: records.length >= settings.teams * settings.rounds };
 }
 
@@ -8846,58 +8856,109 @@ function pauseLiveDraft() {
   draftLiveLoadVersion++;
 }
 
+const isLiveDraftLeague = league => league?.provider === "sleeper" && !league.isDemo && !state.workspaceSnapshot;
+
+// Sleeper hands out copies of a draft that can be half a minute old; a new address each time gets the current picks.
+function fetchLiveDraft(path) {
+  return fetchJson(`https://api.sleeper.app/v1/${path}?t=${Date.now()}`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+}
+
 async function findSleeperDrafts() {
-  pauseLiveDraft();
   const league = state.activeLeague;
   const status = document.getElementById("draftTrackingStatus");
-  if (league?.provider !== "sleeper" || league.isDemo) { status.textContent = "Connect a real Sleeper league first, or use manual tracking."; return; }
-  const version = ++draftLiveLoadVersion;
+  if (!isLiveDraftLeague(league)) { status.textContent = "Connect a real Sleeper league first, or use manual tracking."; return []; }
   try {
-    const drafts = await fetchJson(`https://api.sleeper.app/v1/league/${encodeURIComponent(league.leagueId)}/drafts`);
-    if (version !== draftLiveLoadVersion || state.activeLeague !== league) return;
-    if (!Array.isArray(drafts) || !drafts.length) throw new Error("No drafts were returned for this league.");
+    const drafts = await fetchLiveDraft(`league/${encodeURIComponent(league.leagueId)}/drafts`);
+    if (state.activeLeague !== league) return [];
+    const rank = { drafting: 0, paused: 1, pre_draft: 2, complete: 3 };
+    const eligible = (Array.isArray(drafts) ? drafts : []).filter(draft => draft.league_id === league.leagueId && String(draft.season) === String(league.season) && draft.sport === "nfl")
+      .sort((a, b) => (rank[a.status] ?? 4) - (rank[b.status] ?? 4) || (b.start_time || 0) - (a.start_time || 0));
+    if (!eligible.length) throw new Error("This league has no draft for this season yet.");
     const select = document.getElementById("draftLiveSelect");
-    const eligible = drafts.filter(draft => draft.league_id === league.leagueId && String(draft.season) === String(league.season) && draft.sport === "nfl");
-    if (!eligible.length) throw new Error("No NFL drafts match this league and season.");
-    select.innerHTML = eligible.map(draft => `<option value="${draftEscapeHtml(draft.draft_id)}">${draftEscapeHtml(`${draft.metadata?.name || "Draft"} · ${draft.status} · ${draft.type} · ${draft.draft_id}`)}</option>`).join("");
+    const words = { drafting: "live now", paused: "paused", pre_draft: "not started", complete: "finished" };
+    select.innerHTML = eligible.map(draft => `<option value="${draftEscapeHtml(draft.draft_id)}">${draftEscapeHtml(`${draft.metadata?.name || league.name || "Draft"} · ${draft.settings?.rounds || "?"} rounds · ${words[draft.status] || draft.status}`)}</option>`).join("");
     if (eligible.some(draft => draft.draft_id === draftCompanion.draftId)) select.value = draftCompanion.draftId;
-    status.textContent = "Choose the actual draft, then follow it. No picks are submitted.";
-  } catch (error) { status.textContent = `Draft discovery failed: ${error.message}`; }
+    return eligible;
+  } catch (error) { status.textContent = `Could not look up this league's drafts: ${error.message}`; return []; }
 }
+
+// Opening Draft Room during a draft is enough to start following it.
+async function openLiveDraft({ force = false } = {}) {
+  ensureDraftSeasonRows();
+  const league = state.activeLeague, key = getDraftSessionKey();
+  if (!isLiveDraftLeague(league)) return;
+  restoreDraftSession();
+  if (draftLiveFollowing && !force) { syncSleeperDraft(); return; }
+  if (!force && draftAutoChecked === key) return;
+  draftAutoChecked = key;
+  if (!force && draftCompanion.mode === "sleeper" && draftCompanion.draftId) { syncSleeperDraft(true); return; }
+  const drafts = await findSleeperDrafts();
+  if (key !== getDraftSessionKey() || !drafts.length) return;
+  if (!force && !["drafting", "paused"].includes(drafts[0].status)) return;
+  draftCompanion.mode = "sleeper";
+  document.getElementById("draftLiveSelect").value = drafts[0].draft_id;
+  syncSleeperDraft(true);
+}
+
+// An error the next check cannot fix.
+function unsupportedDraft(message) { return Object.assign(new Error(message), { unsupported: true }); }
 
 function normalizeSleeperDraft(draft, records, tradedPicks, manager, league) {
   const teams = draft.settings?.teams, rounds = draft.settings?.rounds;
-  const slot = draft.draft_order?.[manager?.ownerId];
-  if (draft.league_id !== league.leagueId || String(draft.season) !== String(league.season) ||
-      draft.sport !== "nfl" || draft.type !== "snake" || draft.settings?.reversal_round ||
-      draft.settings?.player_type || !["pre_draft", "drafting", "paused", "complete"].includes(draft.status) ||
-      !Number.isInteger(teams) || teams < 4 || teams > 32 || !Number.isInteger(rounds) || rounds < 1 || rounds > 30 ||
-      !Number.isInteger(slot) || slot < 1 || slot > teams) {
-    throw new Error("This draft or selected roster is unsupported. Choose a standard NFL snake draft with an assigned draft order (no auction, rookie-only or reversal rounds).");
+  const ownLeague = draft.league_id === league.leagueId;
+  if (draft.sport !== "nfl" || (ownLeague && String(draft.season) !== String(league.season)) || !["snake", "linear"].includes(draft.type) ||
+      !["pre_draft", "drafting", "paused", "complete"].includes(draft.status) ||
+      !Number.isInteger(teams) || teams < 4 || teams > 32 || !Number.isInteger(rounds) || rounds < 1 || rounds > 30) {
+    throw unsupportedDraft("Only NFL snake and straight-order Sleeper drafts can be followed, not auctions.");
   }
-  if (!Array.isArray(tradedPicks) || tradedPicks.length) throw new Error("Traded draft picks are not supported. Use your provider for this board.");
-  const slots = (league.rosterPositions || []).filter(position => !["BN", "IR", "TAXI"].includes(position));
-  const scoring = { std: "standard", standard: "standard", half_ppr: "half", ppr: "ppr" }[draft.metadata?.scoring_type];
-  if (!slots.length || slots.some(position => !["QB", "RB", "WR", "TE", "K", "DEF"].some(pos => isPosEligible(pos, position))) || !scoring) {
-    throw new Error("Unsupported starter slots or draft scoring preset.");
+  const slotOfRoster = Number(Object.entries(draft.slot_to_roster_id || {}).find(([, roster]) => ownLeague && Number(roster) === Number(manager?.rosterId))?.[0]);
+  const slot = draft.draft_order?.[manager?.ownerId] ?? slotOfRoster;
+  if (!Number.isInteger(slot) || slot < 1 || slot > teams) {
+    throw new Error(draft.draft_order ? "Your team has no seat in this draft yet." : "The draft order is not set yet.");
   }
+  const kind = String(draft.metadata?.scoring_type || "");
+  const receptions = ownLeague ? Number(league.scoringSettings?.rec) : NaN;
+  const scoring = Number.isFinite(receptions) ? (receptions >= 0.75 ? "ppr" : receptions >= 0.25 ? "half" : "standard") : /half/.test(kind) ? "half" : /std|standard/.test(kind) ? "standard" : "ppr";
+  const slots = (ownLeague && league.rosterPositions?.length ? league.rosterPositions.filter(position => !["BN", "IR", "TAXI"].includes(position)) : FFOLiveDraft.slotsFromDraft(draft.settings))
+    .filter(position => ["QB", "RB", "WR", "TE", "K", "DEF"].some(pos => isPosEligible(pos, position)));
+  if (!slots.length) throw unsupportedDraft("This draft has no quarterback, back, receiver, tight end, kicker or defense spots.");
+  const type = ownLeague ? (league.leagueType === 2 ? "dynasty" : league.leagueType === 1 ? "keeper" : "redraft") : /dynasty/.test(kind) ? "dynasty" : "redraft";
+  const shape = { teams, rounds, order: draft.type, reversalRound: Number(draft.settings.reversal_round) || 0 };
+  shape.pickOwners = FFOLiveDraft.pickOwners(Array.isArray(tradedPicks) ? tradedPicks : [], draft, shape);
   if (!Array.isArray(records) || records.length > teams * rounds) throw new Error("Invalid draft pick feed.");
+  const slotByRoster = new Map(Object.entries(draft.slot_to_roster_id || {}).map(([seat, roster]) => [Number(roster), Number(seat)]));
   const ids = new Set();
-  const picks = [...records].sort((a, b) => a.pick_no - b.pick_no).map((record, index) => {
-    const playerId = String(record.player_id || "");
-    const teamSlot = getDraftTeamAtPick(index + 1, teams);
-    if (record.draft_id !== draft.draft_id || record.pick_no !== index + 1 || record.draft_slot !== teamSlot ||
-        record.round !== Math.floor(index / teams) + 1 || record.is_keeper || !playerId || ids.has(playerId) ||
-        draft.draft_order?.[record.picked_by] !== teamSlot || !state.players[playerId] ||
-        Boolean(state.players[playerId].isDemo) !== Boolean(league.isDemo)) {
-      throw new Error("Draft feed has missing/duplicate picks, unsupported keepers/ownership or an unknown player. The prior verified board is retained.");
+  let expected = 1;
+  const picks = [...records].sort((a, b) => a.pick_no - b.pick_no).map(record => {
+    const playerId = String(record.player_id || ""), number = record.pick_no;
+    const gap = number !== expected;
+    expected = number + 1;
+    if (record.draft_id !== draft.draft_id || !Number.isInteger(number) || number < 1 || number > teams * rounds || (gap && !record.is_keeper) ||
+        record.draft_slot !== FFOLiveDraft.slotAt(number, shape) || !playerId || ids.has(playerId) ||
+        (!state.players[playerId] && !record.metadata?.last_name) || Boolean(state.players[playerId]?.isDemo) !== Boolean(league.isDemo)) {
+      throw new Error("Sleeper sent missing or repeated picks.");
     }
     ids.add(playerId);
-    return { playerId, overallPick: index + 1, teamSlot };
+    const pick = { playerId, overallPick: number, teamSlot: slotByRoster.get(Number(record.roster_id)) || FFOLiveDraft.ownerAt(number, shape) };
+    if (!state.players[playerId]) Object.assign(pick, { name: `${record.metadata.first_name || ""} ${record.metadata.last_name}`.trim(), position: record.metadata.position || "", team: record.metadata.team || "FA" });
+    return pick;
   });
   if (draft.status === "complete" && picks.length !== teams * rounds) throw new Error("Completed draft has incomplete pick coverage.");
-  return { picks, settings: { ...draftState.settings, type: league.leagueType === 2 ? "dynasty" : league.leagueType === 1 ? "keeper" : "redraft",
-    teams, rounds, slot, scoring, rosterFormat: "league", starterSlots: slots } };
+  return { picks, settings: { ...draftState.settings, type, ...shape, slot, scoring, rosterFormat: "league", starterSlots: slots,
+    ownLeague, playerType: Number(draft.settings.player_type) || 0 } };
+}
+
+const LIVE_DRAFT_SECONDS = { drafting: 3.5, paused: 10, pre_draft: 10 };
+
+function scheduleLiveDraft(seconds) {
+  clearTimeout(draftLivePolling);
+  draftLivePolling = setTimeout(() => {
+    // Nothing is fetched while another tab is open; coming back checks right away.
+    if (!isDraftRoomOpen()) scheduleLiveDraft(seconds); else syncSleeperDraft();
+  }, seconds * 1000);
+}
+function isDraftRoomOpen() {
+  return draftCompanion.mode === "sleeper" && !document.hidden && Boolean(document.getElementById("tab-draft")?.classList.contains("active"));
 }
 
 async function syncSleeperDraft(follow = false) {
@@ -8905,41 +8966,122 @@ async function syncSleeperDraft(follow = false) {
   const manager = state.managers[Number(document.getElementById("teamSelect").value)];
   const draftId = document.getElementById("draftLiveSelect").value || draftCompanion.draftId;
   if (draftLiveBusy) return;
-  if (league?.provider !== "sleeper" || league.isDemo || !draftId || draftCompanion.mode !== "sleeper") {
-    document.getElementById("draftTrackingStatus").textContent = "Choose Sleeper mode, connect a league and select its draft first.";
+  if (!isLiveDraftLeague(league) || !draftId || draftCompanion.mode !== "sleeper") {
+    document.getElementById("draftTrackingStatus").textContent = "Connect your Sleeper league first, then open Draft Room again.";
     return;
   }
+  if (follow) { draftLiveFollowing = true; draftLiveFailures = 0; }
   const version = ++draftLiveLoadVersion, key = getDraftSessionKey();
   draftLiveBusy = true;
+  let wait = LIVE_DRAFT_SECONDS.drafting;
   try {
-    const [draft, records, trades] = await Promise.all([
-      fetchJson(`https://api.sleeper.app/v1/draft/${encodeURIComponent(draftId)}`),
-      fetchJson(`https://api.sleeper.app/v1/draft/${encodeURIComponent(draftId)}/picks`),
-      fetchJson(`https://api.sleeper.app/v1/draft/${encodeURIComponent(draftId)}/traded_picks`)
-    ]);
+    const path = `draft/${encodeURIComponent(draftId)}`;
+    const tradesDue = draftLiveTrades.draftId !== draftId || Date.now() - draftLiveTrades.at > 20000;
+    const [draft, records, trades] = await Promise.all([fetchLiveDraft(path), fetchLiveDraft(`${path}/picks`), tradesDue ? fetchLiveDraft(`${path}/traded_picks`) : draftLiveTrades.rows]);
     if (version !== draftLiveLoadVersion || key !== getDraftSessionKey() || state.activeLeague !== league ||
         state.managers[Number(document.getElementById("teamSelect").value)]?.rosterId !== manager?.rosterId) return;
-    const result = normalizeSleeperDraft(draft, records, trades, manager, league);
+    if (!draft || typeof draft !== "object") throw unsupportedDraft("Sleeper has no draft at that link.");
+    if (tradesDue) draftLiveTrades = { draftId, at: Date.now(), rows: trades || [] };
+    const result = normalizeSleeperDraft(draft, records, trades || [], manager, league);
+    const before = JSON.stringify([draftCompanion.draftId, draftCompanion.livePicks, draftCompanion.liveSettings, draftCompanion.live?.status]);
     draftCompanion.livePicks = result.picks;
     draftCompanion.liveSettings = result.settings;
     draftCompanion.draftId = draftId;
     draftCompanion.checkedAt = Date.now();
-    draftCompanion.status = `${draft.status} · ${result.picks.length} verified picks · Checked ${new Date().toLocaleTimeString()}`;
-    saveDraftSession();
+    draftCompanion.live = { status: draft.status, timer: Number(draft.settings.pick_timer) || 0, startTime: Number(draft.start_time) || 0,
+      since: Number(result.picks.length ? draft.last_picked : draft.start_time) || 0 };
+    draftCompanion.status = `${result.picks.length} of ${result.settings.teams * result.settings.rounds} picks made.`;
+    const recovered = draftLiveFailures > 0;
+    draftLiveFailures = 0;
+    wait = LIVE_DRAFT_SECONDS[draft.status];
     if (draft.status === "complete") pauseLiveDraft();
-    else if (follow && !draftLivePolling) {
-      draftLiveFollowing = true;
-      draftLivePolling = setInterval(() => {
-        if (draftCompanion.mode === "sleeper" && document.getElementById("tab-draft")?.classList.contains("active") && !document.hidden) syncSleeperDraft();
-      }, 15000);
-    }
-    renderDraftRoom();
+    if (recovered || follow || before !== JSON.stringify([draftId, result.picks, result.settings, draft.status])) {
+      saveDraftSession();
+      renderDraftRoom();
+    } else tickLiveDraft();
   } catch (error) {
     if (version !== draftLiveLoadVersion) return;
-    pauseLiveDraft();
-    draftCompanion.status = `Live sync failed: ${error.message} Last successful board is a snapshot; follow again to retry.`;
+    draftLiveFailures++;
+    if (error.unsupported) pauseLiveDraft();
+    // A dropped connection must not end the following: keep the last board, say how old it is and try again.
+    wait = Math.min(15, 3 * draftLiveFailures);
+    draftCompanion.status = `${error.message}${error.unsupported ? "" : " Trying again."}`;
     renderDraftTrackingControls();
-  } finally { if (version === draftLiveLoadVersion) draftLiveBusy = false; }
+    tickLiveDraft();
+  } finally {
+    if (version === draftLiveLoadVersion) {
+      draftLiveBusy = false;
+      if (draftLiveFollowing) scheduleLiveDraft(wait);
+    }
+  }
+}
+
+function getLiveDraftView() {
+  if (draftCompanion.mode !== "sleeper" || !draftCompanion.live) return null;
+  return { ...draftCompanion.live, checkedAt: draftCompanion.checkedAt, following: draftLiveFollowing, error: draftLiveFailures > 0 };
+}
+
+// Once a second: the pick clock and how fresh the picks are, without redrawing anything else.
+function tickLiveDraft() {
+  const clock = document.getElementById("draftLiveClock"), sync = document.getElementById("draftLiveSync"), live = getLiveDraftView();
+  if (!clock || !sync || !live) return;
+  const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+  put(clock, FFOLiveDraft.clockText(live));
+  put(sync, FFOLiveDraft.syncText(live));
+  sync.classList.toggle("is-late", live.error);
+}
+
+// Who to take, for every mode: practice, manual and live all use the same advice.
+function buildDraftAdvice(settings, board) {
+  const rows = draftSeasonRows.get(getDraftSeason())?.rows;
+  if (!rows || state.activeLeague?.isDemo) return null;
+  const live = draftCompanion.mode === "sleeper", dynasty = settings.type === "dynasty";
+  const slots = (settings.rosterFormat === "league" && settings.starterSlots?.length ? settings.starterSlots
+    : [...Object.entries(getDraftStarterTargets(settings)).flatMap(([slot, count]) => slot === "QB" ? ["QB"] : Array(count).fill(slot)), "FLEX", ...(settings.rosterFormat === "superflex" ? ["SUPER_FLEX"] : [])]);
+  const manager = state.managers[Number(document.getElementById("teamSelect").value || 0)];
+  // In dynasty and keeper leagues, players already on a roster cannot be drafted.
+  const rostered = new Set(live && settings.ownLeague && settings.type !== "redraft" ? state.managers.flatMap(team => team.players || []) : []);
+  getDraftKeptPlayers(settings).forEach(player => rostered.add(player.id));
+  const format = settings.scoring === "standard" ? "pts_std" : settings.scoring === "half" ? "pts_half_ppr" : "pts_ppr";
+  const rules = live && settings.ownLeague ? state.activeLeague?.scoringSettings : null;
+  let everyone = getDraftPlayerRows().filter(player => !rostered.has(player.id) || board.draftedIds.has(player.id))
+    .filter(player => live && settings.playerType === 1 ? player.exp === 0 : live && settings.playerType === 2 ? player.exp > 0 : true)
+    .map(player => {
+      const row = rows[player.id];
+      const scored = rules && row && !["K", "DEF"].includes(player.position) ? scoreConfiguredStats(row, rules, player.position).points : null;
+      return { id: player.id, player, position: player.position, points: scored ?? (Number(row?.[format]) || 0), adp: getDraftAdp(player).rank };
+    }).filter(row => row.adp !== null || row.points > 40);
+  // A short dynasty draft picks from leftovers and rookies, so rank inside that group instead of using startup draft positions.
+  const classRank = dynasty && settings.rounds <= 10;
+  if (classRank) everyone = everyone.filter(row => row.adp !== null).sort((a, b) => a.adp - b.adp).map((row, index) => ({ ...row, adp: index + 1 }));
+  const mine = [...(live && settings.ownLeague && settings.type !== "redraft" ? (manager?.players || []).map(id => state.players[id]).filter(Boolean) : []),
+    ...getDraftKeptPlayers(settings, true), ...board.picks.filter(pick => pick.isUserPick).map(pick => pick.player)];
+  const openSlots = Object.entries(getDraftSlotNeeds({ ...settings, rosterFormat: "league", starterSlots: slots }, mine)).flatMap(([slot, count]) => Array(count).fill(slot));
+  const upcoming = FFOLiveDraft.picksFor(settings.slot, settings, board.nextPick).filter(pick => !board.takenPicks?.has(pick));
+  const ranked = upcoming.length ? FFOLiveDraft.rank({ players: everyone.filter(row => !board.draftedIds.has(row.id)), everyone, mine, slots, teams: settings.teams,
+    currentPick: upcoming[0], nextPick: upcoming[1], picksLeft: upcoming.length, openSlots, eligible: isPosEligible, dynasty }) : [];
+  return { ranked, mine, openSlots, classRank };
+}
+
+function getDraftPlayerRows() {
+  return Object.values(state.players).filter(player => !player.isPick && !player.isDemo && ["QB", "RB", "WR", "TE", "K", "DEF"].includes(player.position) && !["Retired", "Inactive"].includes(player.status) &&
+    (player.isCurrentNfl || getActiveDraftSettings().type === "dynasty"));
+}
+
+function renderLiveDraftPanel(settings, simulation, advice) {
+  const host = document.getElementById("draftNow");
+  const live = getLiveDraftView(), page = document.getElementById("tab-draft");
+  page.classList.toggle("is-live", Boolean(live));
+  document.getElementById("draftPlan").closest("details").hidden = Boolean(advice);
+  if (!advice) {
+    host.hidden = !live;
+    if (live) host.innerHTML = `<p class="draft-empty">${draftSeasonRows.get(getDraftSeason())?.promise ? "Loading draft rankings…" : "Draft rankings are not available right now. Picks still come off the board below."}</p>`;
+    return;
+  }
+  host.hidden = false;
+  const taken = simulation.takenPicks || new Set(simulation.picks.map(pick => pick.overallPick));
+  const picksBefore = pick => { let count = 0; for (let number = simulation.nextPick; number < pick; number++) if (!taken.has(number)) count++; return count; };
+  host.innerHTML = FFOLiveDraft.panelHtml({ ...advice, settings, live, canPick: draftCompanion.mode === "practice" && !simulation.complete, board: { ...simulation, picksBefore } });
 }
 
 function renderDraftTrackingControls() {
@@ -8948,10 +9090,10 @@ function renderDraftTrackingControls() {
   const status = document.getElementById("draftTrackingStatus");
   status.textContent = draftCompanion.mode === "practice" ? "Practice: opponent picks are simulated." :
     draftCompanion.mode === "manual" ? "Manual snake companion: record every team's pick in order. No simulated opponents. Undo removes the last pick; reset clears only this manual board. Confirm settings first. No traded picks or keeper costs." :
-    `${draftCompanion.status || "Find your connected league's draft to get started."} ${draftLiveFollowing ? "Checking every 15 seconds while Draft Room is visible." : "Automatic syncing is off."}`;
+    `${draftCompanion.status || "Looking for your league's draft."} ${draftLiveFollowing ? "Following it by itself while this page is open." : "Not following."}`;
   const select = document.getElementById("draftLiveSelect");
   if (draftCompanion.draftId && ![...select.options].some(option => option.value === draftCompanion.draftId)) {
-    select.add(new Option(`Saved draft ${draftCompanion.draftId}`, draftCompanion.draftId));
+    select.add(new Option("Draft you are following", draftCompanion.draftId));
     select.value = draftCompanion.draftId;
   }
   document.getElementById("draftStartBtn").disabled = draftCompanion.mode === "sleeper";
@@ -9041,7 +9183,7 @@ function restoreDraftSession() {
     if (saved.companion) {
       validateDraftCompanion(saved.companion);
       draftCompanion = saved.companion;
-      if (draftCompanion.mode === "sleeper") draftCompanion.status = "Saved draft snapshot. Follow selected draft to verify live picks.";
+      if (draftCompanion.mode === "sleeper") draftCompanion.status = "Picks from your last visit.";
     }
     document.getElementById("draftMode").value = draftCompanion.mode;
     const controls = {
@@ -9070,11 +9212,34 @@ function normalizeDraftPlayerName(name) {
   return String(name || "").toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
 }
 
+function isDraftSuperflex(settings) {
+  return settings.rosterFormat === "superflex" || (settings.rosterFormat === "league" &&
+    ((settings.starterSlots || []).filter(slot => slot === "QB").length >= 2 || (settings.starterSlots || []).some(slot => ["SUPER_FLEX", "Q/W/R/T"].includes(slot))));
+}
+
+function getDraftSeason() { return String(state.activeLeague?.season || state.season || DEFAULT_SEASON); }
+
+// Loads once per season. Until it arrives Draft Room shows no draft positions instead of a wrong number.
+function ensureDraftSeasonRows() {
+  const season = getDraftSeason(), known = draftSeasonRows.get(season);
+  if (known && (known.promise || known.rows || Date.now() - known.failedAt < 30000)) return known.promise || Promise.resolve();
+  const entry = {};
+  entry.promise = fetchJson(`https://api.sleeper.app/v1/projections/nfl/regular/${encodeURIComponent(season)}`).then(rows => {
+    if (!rows || typeof rows !== "object" || !Object.keys(rows).length) throw new Error("No season projections yet.");
+    entry.rows = rows;
+  }).catch(error => { entry.failedAt = Date.now(); console.warn(`Draft rankings unavailable: ${error.message}`); })
+    .finally(() => { entry.promise = null; if (document.getElementById("tab-draft")?.classList.contains("active")) renderDraftRoom(); });
+  draftSeasonRows.set(season, entry);
+  return entry.promise;
+}
+
 function getDraftAdp(player) {
   const imported = Number(draftState.adpByName[normalizeDraftPlayerName(player.name)]);
   if (Number.isFinite(imported) && imported > 0 && imported < 500) return { rank: imported, source: "CSV" };
-  const sleeperAdp = Number(player.adp);
-  if (Number.isFinite(sleeperAdp) && sleeperAdp > 0 && sleeperAdp < 500) return { rank: sleeperAdp, source: "Sleeper" };
+  const settings = getActiveDraftSettings();
+  const row = player.isDemo ? null : draftSeasonRows.get(getDraftSeason())?.rows?.[player.id];
+  const sleeperAdp = row ? FFOLiveDraft.readAdp(row, { type: settings.type, scoring: settings.scoring, superflex: isDraftSuperflex(settings) }) : null;
+  if (sleeperAdp !== null) return { rank: sleeperAdp, source: "Sleeper" };
   return { rank: null, source: "" };
 }
 
@@ -9123,7 +9288,7 @@ async function importDraftAdpFile(file) {
 function getNextUserDraftPick(settings, picksMade = draftState.userPicks.length) {
   let userPickCount = 0;
   for (let overallPick = 1; overallPick <= settings.teams * settings.rounds; overallPick++) {
-    if (getDraftTeamAtPick(overallPick, settings.teams) !== settings.slot) continue;
+    if (FFOLiveDraft.ownerAt(overallPick, settings) !== settings.slot) continue;
     if (userPickCount === picksMade) return overallPick;
     userPickCount++;
   }
@@ -9176,8 +9341,7 @@ function scoreDraftPlayer(player, settings, rosterCounts, currentPick) {
   let points = scoringPoints + (targetReceptionPoints - activeReceptionPoints) * receptions;
   if (settings.scoring === "tep" && position === "TE") points += receptions * 0.5;
 
-  const superflex = settings.rosterFormat === "superflex" || (settings.rosterFormat === "league" &&
-    ((settings.starterSlots || []).filter(slot => slot === "QB").length >= 2 || (settings.starterSlots || []).some(slot => ["SUPER_FLEX", "Q/W/R/T"].includes(slot))));
+  const superflex = isDraftSuperflex(settings);
   const replacement = {
     QB: superflex ? 16 : 13.5,
     RB: 8, WR: 8.2, TE: 5.3, K: 6.3, DEF: 6
@@ -9235,7 +9399,10 @@ function getDraftTeamAtPick(overallPick, teams) {
   return round % 2 === 1 ? positionInRound : teams - positionInRound + 1;
 }
 
-function getDraftPickNumberForSlot(round, teamSlot, teams) {
+function getDraftPickNumberForSlot(round, teamSlot, teams, settings = null) {
+  if (settings?.order || settings?.reversalRound) {
+    return Array.from({ length: teams }, (_, index) => (round - 1) * teams + index + 1).find(pick => FFOLiveDraft.slotAt(pick, settings) === teamSlot);
+  }
   const positionInRound = round % 2 === 1 ? teamSlot : teams - teamSlot + 1;
   return (round - 1) * teams + positionInRound;
 }
@@ -9249,7 +9416,7 @@ function renderDraftBoard(simulation) {
     wrap.addEventListener("wheel", () => { wrap.dataset.userScrolled = "true"; }, { passive: true });
     wrap.addEventListener("touchstart", () => { wrap.dataset.userScrolled = "true"; }, { passive: true });
   }
-  const { teams, rounds, slot } = getActiveDraftSettings();
+  const boardSettings = getActiveDraftSettings(), { teams, rounds, slot } = boardSettings;
   const picksByOverall = new Map(simulation.picks.map(pick => [pick.overallPick, pick]));
   grid.style.gridTemplateColumns = `58px repeat(${teams}, minmax(138px, 1fr))`;
   grid.innerHTML = `<div class="draft-grid-cell draft-grid-header draft-grid-round">Round</div>${Array.from({ length: teams }, (_, index) => {
@@ -9260,7 +9427,7 @@ function renderDraftBoard(simulation) {
   for (let round = 1; round <= rounds; round++) {
     grid.insertAdjacentHTML("beforeend", `<div class="draft-grid-cell draft-grid-round">R${round}</div>`);
     for (let teamSlot = 1; teamSlot <= teams; teamSlot++) {
-      const overallPick = getDraftPickNumberForSlot(round, teamSlot, teams);
+      const overallPick = getDraftPickNumberForSlot(round, teamSlot, teams, boardSettings);
       const pick = picksByOverall.get(overallPick);
       const isCurrentPick = !simulation.complete && overallPick === simulation.nextPick;
       const cellClasses = ["draft-grid-cell", "draft-grid-pick"];
@@ -9472,7 +9639,7 @@ function buildPersonalizedDraftPlan(settings, simulation, availablePlayers) {
     Object.entries(targets).filter(([position, count]) => (counts[position] || 0) < count).map(([position, count]) => `${position}: ${count - (counts[position] || 0)} more`);
   const upcoming = [];
   for (let pick = simulation.nextPick; pick <= settings.teams * settings.rounds && upcoming.length < 3; pick++) {
-    if (getDraftTeamAtPick(pick, settings.teams) === settings.slot) upcoming.push(pick);
+    if (FFOLiveDraft.ownerAt(pick, settings) === settings.slot) upcoming.push(pick);
   }
   const currentPick = upcoming[0];
   const candidates = currentPick ? availablePlayers.filter(({ player }) => !simulation.draftedIds.has(player.id))
@@ -9567,12 +9734,18 @@ function renderDraftRoom() {
   const rankedPlayers = getDraftPlayerPool(settings, rosterCounts, getNextUserDraftPick(settings, recordedUserPicks));
   const simulation = draftCompanion.mode === "practice" ? simulateDraft(rankedPlayers) : buildCompanionBoard(settings);
   const availablePlayers = rankedPlayers.filter(entry => !simulation.draftedIds.has(entry.player.id));
-  renderPersonalizedDraftPlan(settings, simulation, availablePlayers);
+  const advice = buildDraftAdvice(settings, simulation);
+  renderLiveDraftPanel(settings, simulation, advice);
+  if (advice) {
+    // The table follows the same order as the advice above it; players it would not take yet keep their old order below.
+    const place = new Map(advice.ranked.map((row, index) => [row.id, index]));
+    availablePlayers.sort((a, b) => (place.get(a.player.id) ?? Infinity) - (place.get(b.player.id) ?? Infinity) || b.score - a.score);
+  } else renderPersonalizedDraftPlan(settings, simulation, availablePlayers);
   renderDraftGrades(settings, simulation, rankedPlayers);
   const maxPicks = settings.teams * settings.rounds;
   const pickNumber = simulation.nextPick;
   const roundNumber = Math.floor((pickNumber - 1) / settings.teams) + 1;
-  const slotPosition = getDraftTeamAtPick(pickNumber, settings.teams);
+  const slotPosition = FFOLiveDraft.ownerAt(pickNumber, settings);
 
   const clock = document.getElementById("draftClock");
   if (clock) clock.textContent = simulation.complete ? "Draft complete" : `Round ${roundNumber} • Overall ${pickNumber}`;
@@ -9616,6 +9789,7 @@ function renderDraftRoom() {
         const pickButton = row.querySelector("button");
         pickButton.textContent = draftCompanion.mode === "practice" ? "Draft" : `Record #${simulation.nextPick}`;
         pickButton.disabled = simulation.complete || draftCompanion.mode === "sleeper";
+        pickButton.hidden = draftCompanion.mode === "sleeper";
         row.dataset.draftScore = String(Math.round(score));
         body.appendChild(row);
       });
@@ -11240,23 +11414,34 @@ function bindControlEvents() {
     draftCompanion.mode = event.target.value;
     saveDraftSession();
     renderDraftRoom();
-    if (draftCompanion.mode !== "practice") {
-      document.getElementById("draftPlan").closest("details").open = true;
-      document.getElementById("draftGrades").closest("details").open = true;
-    }
+    if (draftCompanion.mode === "sleeper") openLiveDraft({ force: true });
   });
-  document.getElementById("draftLoadLiveBtn")?.addEventListener("click", findSleeperDrafts);
-  document.getElementById("draftSyncLiveBtn")?.addEventListener("click", () => { pauseLiveDraft(); syncSleeperDraft(true); });
-  document.getElementById("draftLiveSelect")?.addEventListener("change", () => {
+  document.getElementById("draftNow")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-draft-pick]");
+    if (button) draftPlayer(button.dataset.draftPick);
+  });
+  document.getElementById("draftSyncLiveBtn")?.addEventListener("click", () => {
+    const pasted = document.getElementById("draftLiveLink"), id = pasted.value.match(/\d{15,20}/)?.[0];
+    if (pasted.value.trim() && !id) { document.getElementById("draftTrackingStatus").textContent = "That does not look like a Sleeper draft link."; return; }
     pauseLiveDraft();
-    draftCompanion.status = "Selection changed. Follow this draft to verify its picks; the displayed board is still the prior snapshot.";
-    renderDraftTrackingControls();
+    if (id) {
+      const select = document.getElementById("draftLiveSelect");
+      if (![...select.options].some(option => option.value === id)) select.add(new Option("Draft from your link", id));
+      select.value = id;
+      pasted.value = "";
+    }
+    syncSleeperDraft(true);
   });
+  document.getElementById("draftLiveSelect")?.addEventListener("change", () => { pauseLiveDraft(); syncSleeperDraft(true); });
   document.getElementById("draftPauseLiveBtn")?.addEventListener("click", () => {
     pauseLiveDraft();
-    draftCompanion.status = "Paused. Displayed picks are the last successful snapshot.";
+    draftCompanion.status = "Stopped.";
     renderDraftTrackingControls();
+    tickLiveDraft();
   });
+  // Phones switch between the Sleeper app and this page, so catch up the moment it is visible again.
+  document.addEventListener("visibilitychange", () => { if (draftLiveFollowing && isDraftRoomOpen()) syncSleeperDraft(); });
+  setInterval(() => { if (isDraftRoomOpen()) tickLiveDraft(); }, 1000);
   document.getElementById("draftTeams")?.addEventListener("change", updateDraftSlotOptions);
   document.getElementById("draftStartBtn")?.addEventListener("click", applyDraftSettings);
   document.getElementById("draftImportLeagueBtn")?.addEventListener("click", importDraftLeagueSettings);

@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20270102-sleeper-only-1" />
+  <link rel="stylesheet" href="styles.css?v=20270102-live-draft-2" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -987,7 +987,8 @@
         </div>
         <span id="draftSeasonBadge" class="badge badge-blue">2026 Season</span>
       </div>
-      <p class="tool-intro-copy">Practice a mock or follow your actual snake draft. No picks are sent to your league.</p>
+      <p class="tool-intro-copy">Practice a mock or follow your real Sleeper draft. No picks are sent to your league.</p>
+      <section id="draftNow" class="ld-panel" aria-label="Who to take now" aria-live="polite" hidden></section>
 
       <details id="draftSetup" class="tool-disclosure">
       <summary>Draft settings <span id="draftSetupSummary"></span></summary>
@@ -1063,19 +1064,22 @@
       </section>
       </details>
 
+      <details id="draftTracking" class="tool-disclosure">
+      <summary>Practice, or follow a draft</summary>
       <section class="card-banner draft-companion-controls" aria-label="Draft tracking">
         <label for="draftMode">Draft mode
-          <select id="draftMode"><option value="practice">Practice mock</option><option value="manual">Draft-day companion · manual snake picks</option><option value="sleeper">Draft-day companion · Sleeper sync</option></select>
+          <select id="draftMode"><option value="practice">Practice mock</option><option value="manual">Draft day · enter picks yourself</option><option value="sleeper">Draft day · follow Sleeper</option></select>
         </label>
         <div id="draftLiveControls" hidden>
-          <label for="draftLiveSelect">Sleeper draft<select id="draftLiveSelect"><option value="">Load drafts from your connected league</option></select></label>
-          <button id="draftLoadLiveBtn" type="button" class="btn-builder-action">Find league drafts</button>
-          <button id="draftSyncLiveBtn" type="button" class="btn-builder-action">Follow selected draft</button>
-          <button id="draftPauseLiveBtn" type="button" class="btn-builder-action">Pause syncing</button>
+          <label for="draftLiveSelect">Sleeper draft<select id="draftLiveSelect"><option value="">Your league's drafts</option></select></label>
+          <label for="draftLiveLink">Or paste a draft link<input id="draftLiveLink" inputmode="url" autocomplete="off" placeholder="sleeper.com/draft/nfl/…" /></label>
+          <button id="draftSyncLiveBtn" type="button" class="btn-builder-action">Follow this draft</button>
+          <button id="draftPauseLiveBtn" type="button" class="btn-builder-action">Stop following</button>
         </div>
         <p id="draftTrackingStatus" class="comparison-note" role="status"></p>
         <details class="gm-action-details"><summary>Schedule rating method</summary><p class="comparison-note">Regular season runs from NFL Week 1 to your league's playoff start; playoffs use your connected league's playoff weeks (otherwise Weeks 1–14 and 15–17). Higher 0–100 ratings mean easier opponents for the position. Ratings average verified opponents' historical positional fantasy-points-allowed percentiles from the loaded completed-week sample, not future performance. At least three games per defense and 24 qualifying defenses are required. Every scheduled game in a window must have a rating; byes are excluded. QB/RB/WR/TE and standard/half/PPR only. No seeded rankings, unknown opponents or custom-scoring guesses. Ratings do not change draft recommendations. Preseason ratings may be unavailable until enough current-season games are completed.</p></details>
       </section>
+      </details>
       <div id="draftNotice" class="draft-notice" aria-live="polite"></div>
 
       <div class="draft-summary">
@@ -1250,35 +1254,36 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20270102-sleeper-only-1"></script>
-<script src="monetization-config.js?v=20270102-sleeper-only-1"></script>
-<script src="providers.js?v=20270102-sleeper-only-1"></script>
-<script src="data-fetch.js?v=20270102-sleeper-only-1"></script>
-<script src="scoring.js?v=20270102-sleeper-only-1"></script>
-<script src="demo-league.js?v=20270102-sleeper-only-1"></script>
-<script src="league-records.js?v=20270102-sleeper-only-1"></script>
-<script src="weekly-recap.js?v=20270102-sleeper-only-1"></script>
-<script src="season-wrapped.js?v=20270102-sleeper-only-1"></script>
-<script src="draft-report.js?v=20270102-sleeper-only-1"></script>
-<script src="league-history.js?v=20270102-sleeper-only-1"></script>
-<script src="workspace-backup.js?v=20270102-sleeper-only-1"></script>
-<script src="playoff-simulator.js?v=20270102-sleeper-only-1"></script>
-<script src="weekly-matchups.js?v=20270102-sleeper-only-1"></script>
-<script src="backfield-cards.js?v=20270102-sleeper-only-1"></script>
-<script src="downfield-cards.js?v=20270102-sleeper-only-1"></script>
-<script src="player-ranks.js?v=20270102-sleeper-only-1"></script>
-<script src="analytics-chart.js?v=20270102-sleeper-only-1"></script>
-<script src="share-cards.js?v=20270102-sleeper-only-1"></script>
-<script src="feedback.js?v=20270102-sleeper-only-1"></script>
-<script src="playoff-results.js?v=20270102-sleeper-only-1"></script>
-<script src="playoff-push.js?v=20270102-sleeper-only-1"></script>
-<script src="lineup-calls.js?v=20270102-sleeper-only-1"></script>
-<script src="pickup-planner.js?v=20270102-sleeper-only-1"></script>
-<script src="waiver-day.js?v=20270102-sleeper-only-1"></script>
-<script src="league-schedule.js?v=20270102-sleeper-only-1"></script>
-<script src="usage-metrics.js?v=20270102-sleeper-only-1"></script>
-<script src="app.js?v=20270102-sleeper-only-1"></script>
-<script src="release-updates.js?v=20270102-sleeper-only-1"></script>
-<script src="gameday.js?v=20270102-sleeper-only-1"></script>
+<script src="pwa.js?v=20270102-live-draft-2"></script>
+<script src="monetization-config.js?v=20270102-live-draft-2"></script>
+<script src="providers.js?v=20270102-live-draft-2"></script>
+<script src="data-fetch.js?v=20270102-live-draft-2"></script>
+<script src="scoring.js?v=20270102-live-draft-2"></script>
+<script src="demo-league.js?v=20270102-live-draft-2"></script>
+<script src="league-records.js?v=20270102-live-draft-2"></script>
+<script src="weekly-recap.js?v=20270102-live-draft-2"></script>
+<script src="season-wrapped.js?v=20270102-live-draft-2"></script>
+<script src="draft-report.js?v=20270102-live-draft-2"></script>
+<script src="league-history.js?v=20270102-live-draft-2"></script>
+<script src="live-draft.js?v=20270102-live-draft-2"></script>
+<script src="workspace-backup.js?v=20270102-live-draft-2"></script>
+<script src="playoff-simulator.js?v=20270102-live-draft-2"></script>
+<script src="weekly-matchups.js?v=20270102-live-draft-2"></script>
+<script src="backfield-cards.js?v=20270102-live-draft-2"></script>
+<script src="downfield-cards.js?v=20270102-live-draft-2"></script>
+<script src="player-ranks.js?v=20270102-live-draft-2"></script>
+<script src="analytics-chart.js?v=20270102-live-draft-2"></script>
+<script src="share-cards.js?v=20270102-live-draft-2"></script>
+<script src="feedback.js?v=20270102-live-draft-2"></script>
+<script src="playoff-results.js?v=20270102-live-draft-2"></script>
+<script src="playoff-push.js?v=20270102-live-draft-2"></script>
+<script src="lineup-calls.js?v=20270102-live-draft-2"></script>
+<script src="pickup-planner.js?v=20270102-live-draft-2"></script>
+<script src="waiver-day.js?v=20270102-live-draft-2"></script>
+<script src="league-schedule.js?v=20270102-live-draft-2"></script>
+<script src="usage-metrics.js?v=20270102-live-draft-2"></script>
+<script src="app.js?v=20270102-live-draft-2"></script>
+<script src="release-updates.js?v=20270102-live-draft-2"></script>
+<script src="gameday.js?v=20270102-live-draft-2"></script>
 </body>
 </html>

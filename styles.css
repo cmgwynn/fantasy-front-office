@@ -2686,3 +2686,56 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
   #waiverTbl[data-mode="0"] td.waiver-rank-col, #waiverTbl:not([data-mode="0"]) td:nth-child(7) { display:none; }
   #waiverTbl:not(.show-all) tbody tr:nth-child(n+6) { display:none; }
 }
+
+/* Draft Room: who to take now, built to be read in a few seconds on a phone. */
+.ld-panel { display:flex; flex-direction:column; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); overflow:hidden; }
+.ld-panel[hidden] { display:none; }
+.ld-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 14px; background:var(--bg-panel); border-bottom:1px solid var(--border); }
+.ld-head.is-mine { background:var(--accent); color:#08120F; }
+.ld-head strong { display:block; font-size:20px; line-height:1.2; }
+.ld-head small { color:var(--text-muted); font-size:12px; font-weight:600; }
+.ld-head.is-mine small { color:#08120F; }
+.ld-time { flex:none; text-align:right; }
+.ld-time b { display:block; font-size:22px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.ld-time small.is-late { color:var(--warn); }
+.ld-head.is-mine .ld-time small.is-late { color:#08120F; text-decoration:underline; }
+.ld-panel img { border-radius:50%; object-fit:cover; background:var(--bg-panel); }
+.ld-top { display:grid; grid-template-columns:72px minmax(0,1fr) auto; gap:6px 14px; align-items:center; padding:14px; }
+.ld-top > img { width:72px; height:72px; border:2px solid var(--accent); }
+.ld-top small { color:var(--accent); font-size:12px; font-weight:800; }
+.ld-top strong { display:block; font-size:22px; line-height:1.2; }
+.ld-top div > span, .ld-next div > span { color:var(--text-muted); font-size:12px; font-weight:600; }
+.ld-chips { grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:6px; }
+.ld-chips span, .ld-slots span { padding:3px 8px; border-radius:6px; background:var(--bg-panel); color:var(--text-muted); font-size:12px; font-weight:600; }
+.ld-chips .is-good { background:var(--good-bg); color:var(--good); }
+.ld-chips .is-warn { background:var(--warn-bg); color:var(--warn); }
+.ld-next { list-style:none; border-top:1px solid var(--border); }
+.ld-next li { display:grid; grid-template-columns:36px minmax(0,1fr) auto; gap:4px 10px; align-items:center; padding:8px 14px; }
+.ld-next li + li { border-top:1px solid var(--border); }
+.ld-next img { width:36px; height:36px; }
+.ld-next strong { display:block; font-size:14px; }
+.ld-next .ld-chips { grid-column:2 / -1; gap:4px; }
+.ld-next .ld-chips span { padding:2px 6px; font-size:11px; }
+.ld-side { display:flex; flex-direction:column; gap:12px; padding:12px 14px; border-top:1px solid var(--border); }
+.ld-side h3 { margin-bottom:6px; color:var(--text-muted); font-size:12px; }
+.ld-best { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.ld-best > div { display:flex; align-items:center; gap:8px; min-width:0; font-size:13px; }
+.ld-best span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ld-best b { color:var(--accent); font-size:11px; }
+.ld-best img, .ld-recent img { width:28px; height:28px; flex:none; }
+.ld-slots { display:flex; flex-wrap:wrap; gap:6px; font-size:13px; }
+.ld-recent { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.ld-recent li { display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0; font-size:12px; text-align:center; }
+.ld-recent li span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ld-recent li.is-mine span { color:var(--accent); font-weight:800; }
+.ld-recent small { color:var(--text-muted); font-size:11px; }
+#tab-draft.is-live > .tool-intro-copy, #tab-draft.is-live > #draftSetup, #tab-draft.is-live > .draft-summary, #tab-draft.is-live > .draft-notice { display:none; }
+@media (min-width:900px) {
+  .ld-panel { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); }
+  .ld-panel[hidden] { display:none; }
+  .ld-head { grid-column:1 / -1; }
+  .ld-top { grid-column:1; }
+  .ld-next { grid-column:1; }
+  .ld-side { grid-column:2; grid-row:2 / span 2; border-top:0; border-left:1px solid var(--border); }
+  .ld-panel > .draft-empty { grid-column:1 / -1; }
+}

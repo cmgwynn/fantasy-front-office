@@ -20,7 +20,7 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20270102-sleeper-only-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20270102-live-draft-2&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
       // The site offers Sleeper only; the kept ESPN and Yahoo code is still checked here.
@@ -2163,12 +2163,10 @@
             normalized.settings.slot === 2 && normalized.settings.starterSlots.join() === "QB,RB,WR,FLEX");
           for (const [label, draft, picks, trades] of [
             ["auction", { ...liveDraft, type: "auction" }, liveRecords, []],
-            ["reversal", { ...liveDraft, settings: { ...liveDraft.settings, reversal_round: 3 } }, liveRecords, []],
             ["missing picks", liveDraft, liveRecords.slice(1), []],
             ["duplicate players", liveDraft, [liveRecords[0], { ...liveRecords[1], player_id: liveRecords[0].player_id }], []],
             ["unknown player", liveDraft, [{ ...liveRecords[0], player_id: "unmapped" }], []],
-            ["keeper", liveDraft, [{ ...liveRecords[0], is_keeper: true }], []],
-            ["traded picks", liveDraft, liveRecords, [{}]],
+            ["traded picks with no matching team", liveDraft, liveRecords, [{}]],
             ["incomplete completed draft", { ...liveDraft, status: "complete" }, liveRecords, []]
           ]) {
             let rejected = false;
