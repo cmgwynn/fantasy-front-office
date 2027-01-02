@@ -26,6 +26,16 @@ a league to use roster-based features.
 
 ## Current release
 
+### Sleeper only
+
+Only Sleeper leagues can be connected for now. `providers.js` holds the switch.
+ESPN and Yahoo code, fixtures and notes below are kept but do not run for visitors.
+Saved ESPN/Yahoo connections and workspaces stay in the browser, are labelled
+paused, and are not loaded. Old `?provider=espn` links open the site with a notice.
+To bring one back: add it to `enabled` in `providers.js`, then restore the public
+copy and `espn-fantasy-football-tools.html` from the commit that added this section.
+NFL scores and player photos still come from ESPN's public feeds.
+
 ### Draft report card
 
 `draft-report.js` grades every pick in the league's largest finished draft of the

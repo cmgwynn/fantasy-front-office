@@ -34,7 +34,7 @@
         <label><input type="radio" name="feedbackKind" value="Other"><span>Other</span></label>
       </fieldset>
       <label class="feedback-message">What happened or what would help?
-        <textarea id="feedbackMessage" rows="5" maxlength="1500" required placeholder="e.g. Week 9 projections look off for my ESPN league"></textarea>
+        <textarea id="feedbackMessage" rows="5" maxlength="1500" required placeholder="e.g. Week 9 projections look off for my Sleeper league"></textarea>
       </label>
       <p class="share-dialog-status">Opens your email app with the current tool and browser info added. No passwords or league data are included.</p>
       <div class="share-dialog-actions"><button type="submit" class="connect-button">Open email</button></div>
