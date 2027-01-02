@@ -490,13 +490,17 @@ the same action opens a normal new tab. Phones don't support side panels.
 
 Draft Room has separate practice, manual draft-day, and read-only Sleeper modes.
 Manual mode records every snake pick in order; undo/reset affect only its board.
-Sleeper mode discovers actual league drafts, verifies ordered complete pick
-coverage and the selected roster owner's draft slot, and refreshes every 15
-seconds only while following with Draft Room visible. Refreshing the app resumes
-a saved draft snapshot with polling off until Follow is selected. Failed syncing
-stops polling and explicitly labels the last board as a snapshot. Standard NFL
-snake drafts only: auctions, reversal rounds, rookie-only pools, keepers, traded
-picks, unknown players and unsupported slots/scoring are explicitly rejected.
+Opening Draft Room while the connected Sleeper league is drafting starts following
+by itself; a pasted Sleeper draft link works too. Picks are checked about every
+3.5 seconds while the page is visible, at a new address each time because Sleeper's
+cached copies were measured up to 35 seconds old. A failed check keeps the last
+board, says how old it is and retries. Snake, reversal-round and straight-order
+drafts, rookie-only pools, keepers and traded picks are supported; auctions and
+defensive players are not.
+`live-draft.js` ranks who to take from league-scored season projections, what is
+left at each position, open lineup spots, the chance a player lasts to the next
+pick and Sleeper's average draft position for the league's format. Dynasty drafts
+use dynasty draft position only. Practice and manual modes use the same advice.
 No picks are submitted to Sleeper. Its API documentation requires commercial
 licensing; this integration does not resolve that existing launch requirement.
 
