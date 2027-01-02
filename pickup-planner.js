@@ -491,7 +491,7 @@
     const threat = opponent?.threat;
     const estimated = result.lineup.some(row => row.player?.estimated) || result.moves.some(move => move.add.estimated);
     return `<article class="pk-league">${head}
-      <p class="pk-total"><b>${fmt(result.current)}</b> now <span aria-hidden="true">→</span><span class="sr-only">to</span> <b class="is-good">${fmt(result.after)}</b> ${result.moves.length ? "with these moves" : result.after - result.current < 0.05 ? "with your lineup as it is" : "with your best lineup"} <small>${esc(goalText(result))}</small>${opponent ? `<small>${esc(entry.opp?.name || "Opponent")}: ${fmt(opponent.total)} at their best, if questionable players suit up${budget ? ` · ${esc(budget)}` : ""}</small>` : budget ? `<small>${esc(budget)}</small>` : ""}</p>
+      <p class="pk-total${result.moves.length || result.after - result.current >= 0.05 ? "" : " is-flat"}"><b>${fmt(result.current)}</b> now <span aria-hidden="true">→</span><span class="sr-only">to</span> <b class="is-good">${fmt(result.after)}</b> ${result.moves.length ? "with these moves" : result.after - result.current < 0.05 ? "with your lineup as it is" : "with your best lineup"} <small>${esc(goalText(result))}</small>${opponent ? `<small>${esc(entry.opp?.name || "Opponent")}: ${fmt(opponent.total)} at their best, if questionable players suit up${budget ? ` · ${esc(budget)}` : ""}</small>` : budget ? `<small>${esc(budget)}</small>` : ""}</p>
       ${lineupGain >= MIN_GAIN ? `<p class="pk-note">+${fmt(lineupGain)} of this comes from starting the right players you already have. The lineup is below.</p>` : ""}
       ${result.moves.length ? `<ol class="pk-moves">${result.moves.map((move, index) => moveCard(move, index, result)).join("")}</ol>` : `<p class="pk-note">${esc(noMoveText(result))}</p>`}
       ${result.slotSwap ? (text => `<p class="pk-note"><b>${esc(text.title)}</b>${text.when ? ` before ${esc(text.when)}` : ""}. ${esc(text.detail)}</p>`)(slotSwapText(result.slotSwap)) : ""}
@@ -499,7 +499,7 @@
       ${threat ? `<p class="pk-note">Block option: ${esc(threat.add.name)} is worth ${fmt(threat.gain)} more to your opponent than anyone else available. Take them only if you have a spare spot.</p>` : ""}
       ${result.unknown.length ? `<p class="pk-note is-warn">No usable projection, so never suggested as a drop: ${result.unknown.map(player => esc(player.name)).join(", ")}.</p>` : ""}
       ${estimated ? '<p class="pk-note">Some players use Sleeper\'s standard estimate because your league\'s exact scoring could not be applied.</p>' : ""}
-      <details><summary>Lineup after these moves</summary><ul class="pk-lineup">${result.lineup.map(row => `<li><span>${esc(row.slot)}</span><b>${esc(row.player?.name || "Empty")}</b><small>${row.player ? fmt(row.player.proj) : "--"}</small></li>`).join("")}</ul></details>
+      <details data-pk="${esc(entry.key)}"><summary><span class="wide-only">Lineup after these moves</span><span class="phone-only">Lineup and matchup</span></summary><p class="pk-note phone-only">${[`${fmt(result.after)} projected`, opponent ? `${esc(entry.opp?.name || "Opponent")} ${fmt(opponent.total)} at their best` : "", esc(budget)].filter(Boolean).join(" · ")}. ${esc(goalText(result))}.</p><ul class="pk-lineup">${result.lineup.map(row => `<li><span>${esc(row.slot)}</span><b>${esc(row.player?.name || "Empty")}</b><small>${row.player ? fmt(row.player.proj) : "--"}</small></li>`).join("")}</ul></details>
     </article>`;
   }
 
@@ -538,6 +538,20 @@
       ${shared.map(text => `<p class="next-total"><b>${esc(text.title)}.</b> ${esc(text.detail)}</p>`).join("")}`;
   }
 
+  // Gameday's short list. players holds everyone a move mentions, so the same problem is not listed twice.
+  function gamedayMoves(entry, data) {
+    if (!entry.pickup || !data.projections) return { pending: false, moves: [] };
+    const result = planLeague(entry, data);
+    if (result.issue) return { pending: Boolean(result.pending), moves: [] };
+    const moves = nextMoves(result).filter(move => move.kind !== "check").map(move => ({
+      ...moveText(move), gain: move.gain, urgent: move.urgent, fills: move.kind !== "problem" && !move.out, face: move.player, tab: move.kind === "pickup" ? "tab-waiver" : "tab-opt",
+      players: [move.player, move.out, move.drop].filter(Boolean).map(player => String(player.id))
+    }));
+    const swap = result.slotSwap && slotSwapText(result.slotSwap);
+    if (swap) moves.push({ title: swap.title, detail: `${swap.when ? `Before ${swap.when}. ` : ""}${swap.detail}`, gain: null, urgent: false, face: null, tab: "tab-opt", players: [] });
+    return { pending: false, moves };
+  }
+
   let requestedAt = 0;
   function render() {
     const section = document.getElementById("pickupPlanner");
@@ -556,16 +570,18 @@
     const leagues = tracked.filter(entry => entry.pickup);
     const failed = tracked.filter(entry => entry.error);
     const other = tracked.filter(entry => !entry.pickup && !entry.error);
+    const open = new Set([...section.querySelectorAll("details[data-pk][open]")].map(item => item.dataset.pk));
     section.innerHTML = `<div class="push-section-head"><h3>Best pickups this week</h3><span class="comparison-note">Week ${Number(gd.data.week)} · checked ${esc(new Date(gd.data.checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))}</span><button type="button" class="btn-builder-action" data-pickup-refresh>Refresh</button></div>
       <div class="pk-leagues">${leagues.map(entry => leagueCard(entry, planLeague(entry, gd.data))).join("")}</div>
       ${failed.map(entry => `<p class="pk-note is-warn">${esc(entry.name)} could not be loaded: ${esc(entry.error)}</p>`).join("")}
       ${other.length ? `<p class="pk-note">Not covered yet, because this list needs Sleeper's free agents: ${other.map(entry => esc(entry.name)).join(", ")}. Use the planner below for those.</p>` : ""}
-      <p class="comparison-note">Each move builds on the one above it and uses that league's own scoring. Projections are estimates. Make the moves in your league app, and check whether a player is on waivers, because a claim may not clear before kickoff.</p>`;
+      <p class="comparison-note pk-method">Each move builds on the one above it and uses that league's own scoring. Projections are estimates. Make the moves in your league app, and check whether a player is on waivers, because a claim may not clear before kickoff.</p>`;
+    section.querySelectorAll("details[data-pk]").forEach(item => { item.open = open.has(item.dataset.pk); });
   }
 
   if (typeof document !== "undefined") {
     document.addEventListener("ffo:gameday-data", () => { if (document.getElementById("tab-waiver")?.classList.contains("active")) render(); });
     document.addEventListener("click", event => { if (event.target.closest?.("[data-pickup-refresh]")) root.FFOGameday?.refresh({ force: true }); });
   }
-  return { bestLineup, plan, planLeague, nextMoves, nextMovesHtml, rosterMovesHtml, render };
+  return { bestLineup, plan, planLeague, nextMoves, nextMovesHtml, gamedayMoves, rosterMovesHtml, render };
 });

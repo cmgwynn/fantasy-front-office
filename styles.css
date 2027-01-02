@@ -2528,3 +2528,87 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
   #rosterLineup .rw-player small, #rosterLineup .rw-player strong > span { white-space:normal; }
   #rosterLineup .lc-why { grid-column:1 / -1; }
 }
+
+/* Phones: less important sections fold to one row (data-phone-fold, set up in app.js). Computers never see the fold. */
+.phone-only, .phone-fold > summary { display:none; }
+.gd-lineups { display:flex; flex-direction:column; gap:10px; }
+.gd-lineups > * + * { margin-top:10px; }
+.gd-alert .gd-move-gain { flex:none; margin-left:auto; font-size:14px; color:var(--good); }
+.gd-alert.is-move:not(.is-danger) { border-color:var(--accent); }
+.gd-alert.is-move small { white-space:normal; }
+.waiver-day[hidden] { display:none; }
+@media (max-width:620px) {
+  .wide-only { display:none; }
+  .phone-only:not([hidden]) { display:revert; }
+  .phone-fold > summary { display:list-item; min-height:0; padding:12px 14px; cursor:pointer; font-size:13px; font-weight:700; line-height:20px; }
+  .phone-fold > summary span { margin-left:6px; color:var(--text-muted); font-weight:400; }
+  .tab-page > .phone-fold, .gd-rooting { border:1px solid var(--border); border-radius:8px; background:var(--bg-card); }
+  .tab-page > .phone-fold > section { padding:0 12px 12px; border:0; background:none; }
+  .tab-page > .phone-fold h3:first-child, .gd-rooting h3 { display:none; }
+  #tab-intel { gap:8px; }
+  #tab-intel > .gm-secondary { padding:0; }
+  #tab-intel > .gm-secondary > summary { min-height:0; padding:12px 14px; font-size:13px; line-height:20px; }
+  #tab-intel > .gm-secondary[open] { padding:0 12px 12px; }
+  #tab-intel > .gm-secondary[open] > summary { margin:0 -12px; }
+
+  .gameday-heading .gameday-actions { flex-wrap:nowrap; flex:none; }
+  .gameday-heading .gameday-actions button { min-width:0; min-height:44px; padding:6px 10px; }
+  .gameday-root > .gd-strip { order:1; }
+  .gameday-root > .gd-rooting { order:2; padding:0; }
+  .gd-rooting > section { padding:0 12px 12px; }
+  .gd-alert-list { gap:6px; }
+  .gd-alert { min-height:44px; padding:6px 10px; }
+  .gd-card { gap:4px; padding:0 12px; }
+  .gd-card.is-error { padding-bottom:12px; }
+  .gd-card.is-skeleton { min-height:190px; }
+  .gd-card-head .gd-manage { min-height:44px; background:none; border:0; padding:4px; }
+  .gd-card-head .gd-open { padding:14px 0; }
+  .gd-standing { margin:-8px 0 0; }
+  .gd-lineups { display:block; margin:2px -12px 0; border-top:1px solid var(--border); }
+  .gd-lineups > * + * { margin:0; padding:0 12px; }
+
+  #tab-waiver.active { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  #tab-waiver > *, .waiver-targets-heading > * { grid-column:1 / -1; }
+  #tab-waiver > .tool-intro p, #waiverRankNote, #waiverCanvas, .pk-method, .pk-total small, .pk-total.is-flat { display:none; }
+  .waiver-targets-heading { display:contents; }
+  .waiver-targets-heading > div { order:1; margin-top:6px; }
+  .waiver-pos-row { order:2; }
+  #tab-waiver > .waiver-pos-row, #tab-waiver .waiver-rank-control { grid-column:auto; }
+  .waiver-pos-row > div, .waiver-pos-row select, .waiver-rank-control select { width:100% !important; }
+  .waiver-rank-control { order:2; gap:0 !important; margin:0 !important; font-size:0 !important; line-height:0; }
+  #tab-waiver > .table-wrap { order:3; }
+  #waiverShowAll { order:4; }
+  #waiverStashes { order:5; }
+  #tab-waiver > .phone-fold, #tab-waiver > .portfolio-claim-panel { order:6; }
+  #tab-waiver > .portfolio-claim-panel { padding:0; }
+  #portfolioClaimMeta { display:none; }
+  #tab-waiver > .portfolio-claim-panel > summary { margin:0 !important; }
+  #tab-waiver > .portfolio-claim-panel > summary h3 { font-size:13px; }
+  #tab-waiver > .portfolio-claim-panel > summary { min-height:0; margin:0; padding:12px 14px; }
+  #tab-waiver > .portfolio-claim-panel > :not(summary) { margin:0 12px 12px; }
+
+  #pickupPlanner { padding:0; border:0; background:none; gap:8px; }
+  #pickupPlanner .push-section-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 10px; }
+  #pickupPlanner .push-section-head button { grid-area:1 / 2 / 3 / 3; align-self:center; }
+  #pickupPlanner .push-section-head h3 { font-size:16px; }
+  .pk-leagues { gap:8px; }
+  .pk-league { gap:6px; padding:10px 12px 0; }
+  .pk-league summary { min-height:0; padding:12px 0; line-height:20px; }
+  .pk-league details > p { margin-bottom:8px; }
+  .pk-league details[open] { padding-bottom:12px; }
+
+  #waiverTbl thead { display:none; }
+  #waiverTbl, #waiverTbl tbody { display:block; }
+  #waiverTbl tr { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:0 10px; padding:6px 10px; border-bottom:1px solid var(--border); }
+  #waiverTbl tr:last-child { border-bottom:0; }
+  #waiverTbl td { padding:0; border:0; }
+  #waiverTbl td:is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(9), :nth-child(10)):not(.draft-empty) { display:none; }
+  #waiverTbl .visual-player-profile { gap:8px; }
+  #waiverTbl .visual-player-profile > :first-child { flex:none; width:38px; height:38px; }
+  #waiverTbl .faab-queue-btn { max-width:92px; padding:6px 10px; white-space:normal; }
+  #waiverTbl td.draft-empty { grid-column:1 / -1; }
+  #waiverTbl td.waiver-rank-col { background:none; }
+  #waiverTbl td.waiver-rank-col::after { content:attr(data-label); display:block; color:var(--text-muted); font-size:10px; font-weight:400; }
+  #waiverTbl[data-mode="0"] td.waiver-rank-col, #waiverTbl:not([data-mode="0"]) td:nth-child(7) { display:none; }
+  #waiverTbl:not(.show-all) tbody tr:nth-child(n+6) { display:none; }
+}

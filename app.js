@@ -5477,6 +5477,8 @@ function renderFaabPlanner() {
   if (summary) summary.textContent = totalQueued > faabState.budget ? `$${totalQueued - faabState.budget} over budget · $${totalQueued} queued` : `$${faabState.budget - totalQueued} available · $${totalQueued} queued`;
   const claimCount = document.getElementById("faabClaimCount");
   if (claimCount) claimCount.textContent = `${faabState.claims.length} claim${faabState.claims.length === 1 ? "" : "s"}`;
+  const foldCount = document.getElementById("faabFoldCount");
+  if (foldCount) foldCount.textContent = faabState.claims.length ? `${faabState.claims.length} queued` : "";
   const list = document.getElementById("faabClaims");
   if (list) list.innerHTML = faabState.claims.length ? faabState.claims.map((claim, index) => {
     const player = state.players[claim.playerId];
@@ -5702,6 +5704,39 @@ function rankWaiverPool(players, manager, pf, reviewPlayerId, mode) {
       (b.waiverFitScore - a.waiverFitScore) || (pf === "ALL" ? (b.vorpScore - a.vorpScore) : (b.projectedPoints - a.projectedPoints))).slice(0, 15);
 }
 
+// Sections marked data-phone-fold are always open on computers and start closed on phones, where the person's choice is remembered.
+const PHONE_FOLDS_KEY = "fantasy-front-office:phone-folds:v1";
+const phoneLayout = typeof matchMedia === "function" ? matchMedia("(max-width:620px)") : { matches: false };
+const openPhoneFolds = new Set((() => {
+  try { const saved = JSON.parse(localStorage.getItem(PHONE_FOLDS_KEY) || "[]"); return Array.isArray(saved) ? saved : []; } catch { return []; }
+})());
+function phoneFoldOpen(key) { return !phoneLayout.matches || openPhoneFolds.has(key); }
+function syncPhoneFolds() {
+  document.querySelectorAll("details[data-phone-fold]").forEach(fold => { fold.open = phoneFoldOpen(fold.dataset.phoneFold); });
+}
+function setupPhoneFolds() {
+  syncPhoneFolds();
+  phoneLayout.addEventListener?.("change", syncPhoneFolds);
+  // Only a tap changes the saved choice. Closing everything for a phone also fires "toggle".
+  document.addEventListener("click", event => {
+    const fold = event.target.closest?.("summary")?.parentElement;
+    if (!fold?.dataset.phoneFold || !phoneLayout.matches) return;
+    if (fold.open) openPhoneFolds.delete(fold.dataset.phoneFold); else openPhoneFolds.add(fold.dataset.phoneFold);
+    try { localStorage.setItem(PHONE_FOLDS_KEY, JSON.stringify([...openPhoneFolds])); } catch {}
+  });
+}
+
+const PHONE_WAIVER_ROWS = 5;
+function updateWaiverShowAll(showAll) {
+  const button = document.getElementById("waiverShowAll"), table = document.getElementById("waiverTbl");
+  if (!button || !table) return;
+  if (showAll !== undefined) table.classList.toggle("show-all", showAll);
+  const open = table.classList.contains("show-all"), count = state.waiverRankedTargets?.length || 0;
+  button.hidden = count <= PHONE_WAIVER_ROWS;
+  button.setAttribute("aria-expanded", String(open));
+  button.textContent = open ? `Show top ${PHONE_WAIVER_ROWS}` : `Show all ${count}`;
+}
+
 function renderWaiversTab() {
   loadFaabState();
   const selectedTeamIndex = parseInt(document.getElementById("teamSelect")?.value || "0", 10);
@@ -5744,12 +5779,14 @@ function renderWaiversTab() {
       <td style="color:${isBye ? 'var(--bad)' : 'var(--text-muted)'};font-weight:${isBye ? '700' : '400'};">${fa.byeWeek > 0 ? (isBye ? `Wk ${fa.byeWeek} (BYE)` : `Wk ${fa.byeWeek}`) : "--"}</td>
       <td>${fa.seasonPpg.toFixed(2)} pts</td>
       <td style="color:var(--good);font-weight:700;">${fa.projectedPoints.toFixed(2)} pts</td>
-      <td class="waiver-rank-col" style="color:var(--accent);font-weight:700;">${formatMetric(fa)}</td>
+      <td class="waiver-rank-col" data-label="${metricHeader}" style="color:var(--accent);font-weight:700;">${formatMetric(fa)}</td>
       <td class="waiver-fit-cell">${fa.waiverFitScore >= 80 ? "Priority" : (fa.waiverFitScore > 0 ? "Depth" : "General")}</td>
       <td>${renderFaabBidInput(fa, bid, queuedIndex >= 0)}</td>
       <td>${renderFaabQueueButton(fa, queuedIndex >= 0)}</td>`;
     tbody.appendChild(tr);
   });
+  tbl.dataset.mode = String(mode);
+  updateWaiverShowAll();
   renderWaiverStashes(selectedManager, pf);
   renderFaabPlanner();
   void renderPortfolioClaimPlan();
@@ -11238,6 +11275,8 @@ function bindControlEvents() {
   document.getElementById("faabBudget")?.addEventListener("change", updateFaabSettings);
   document.getElementById("faabWeeks")?.addEventListener("change", updateFaabSettings);
   document.getElementById("faabStrategy")?.addEventListener("change", updateFaabSettings);
+  setupPhoneFolds();
+  document.getElementById("waiverShowAll")?.addEventListener("click", () => updateWaiverShowAll(!document.getElementById("waiverTbl").classList.contains("show-all")));
   ["waiverTbl", "waiverNeedTargets"].forEach(containerId => {
     const container = document.getElementById(containerId);
     container?.addEventListener("click", e => {

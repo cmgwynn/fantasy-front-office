@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20270101-deadline-1" />
+  <link rel="stylesheet" href="styles.css?v=20270102-phone-pages-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -487,7 +487,7 @@
       <div class="tool-intro"><h2>Waiver Planner</h2><p>Find available upgrades. Verify availability and submit claims in your league; saved bids stay here.</p></div>
       <section id="pickupPlanner" class="comparison-card waiver-day" aria-label="Best pickups this week in each league" hidden></section>
       <section id="waiverDayAll" class="comparison-card waiver-day" aria-label="Waiver day across your leagues" hidden></section>
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div class="waiver-pos-row" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
           <select id="waiverPos" style="width:185px;" aria-label="Waiver position filter">
             <option value="ALL">All positions</option><option value="QB">QB</option><option value="RB">RB</option>
@@ -495,6 +495,7 @@
           </select>
         </div>
       </div>
+      <details class="phone-fold" data-phone-fold="waiver-needs" open><summary>Roster needs</summary>
       <section class="waiver-needs-panel">
         <div class="waiver-needs-heading">
           <div><h3>Roster Needs</h3><span id="waiverNeedsMeta" class="draft-subtitle">Position fit, injury risk, and this week's byes</span></div>
@@ -503,11 +504,13 @@
         <div id="waiverNeedList" class="waiver-need-list"></div>
         <div id="waiverNeedTargets" class="waiver-need-targets"></div>
       </section>
+      </details>
       <details class="portfolio-panel portfolio-claim-panel">
         <summary class="draft-panel-heading"><div><h3>Queue claims by league</h3><span id="portfolioClaimMeta" class="draft-subtitle">Checking roster needs and player availability across connected leagues.</span></div></summary>
         <div id="portfolioClaimPlan" class="portfolio-claim-plan"></div>
         <div class="draft-subtitle">Claims are queued locally per league; submit them with your fantasy provider.</div>
       </details>
+      <details class="phone-fold" data-phone-fold="waiver-bids" open><summary>Bids and queued claims <span id="faabFoldCount"></span></summary>
       <section class="faab-planner">
         <p id="faabPlanStatus" class="comparison-note" role="status">Manual budget; provider balance and waiver deadline are not verified. Claim order is a local plan.</p>
         <div class="faab-settings">
@@ -526,6 +529,7 @@
         <div id="faabClaims" class="faab-claims"></div>
         <div id="faabClaimDisclosure" class="faab-claim-disclosure">Claims are saved as a local plan; submit them in your fantasy provider.</div>
       </section>
+      </details>
       <div class="waiver-targets-heading">
         <div><div class="sec-hdr" style="color:var(--good);">TOP AVAILABLE WAIVER TARGETS</div><span id="waiverRankNote" class="draft-subtitle">Roster fit first, then value over replacement.</span></div>
         <label class="waiver-rank-control">Rank by
@@ -538,6 +542,7 @@
       </div>
       <canvas id="waiverCanvas" class="chart-canvas" style="height:280px;"></canvas>
       <div class="table-wrap"><table id="waiverTbl"></table></div>
+      <button type="button" id="waiverShowAll" class="btn-builder-action phone-only" aria-controls="waiverTbl" aria-expanded="false" hidden>Show all</button>
       <section id="waiverStashes" class="waiver-stashes" aria-label="Injured players worth stashing" hidden></section>
     </div>
 
@@ -829,25 +834,32 @@
         <div id="gamedaySaved" class="gameday-saved"></div>
       </details>
       <h3 class="gameday-subhead">Across my leagues</h3>
+      <details class="phone-fold" data-phone-fold="gameday-tracked-rosters" open><summary>Tracked Rosters</summary>
       <section class="portfolio-panel">
         <div class="draft-panel-heading"><div><h3>Tracked Rosters</h3><span id="portfolioMeta" class="draft-subtitle">Choose your roster for each connected league.</span></div></div>
         <div id="portfolioRosterSelectors" class="portfolio-roster-selectors"></div>
         <div id="portfolioSummary" class="portfolio-summary"></div>
         <details class="gm-secondary"><summary>All player exposure</summary><div id="portfolioExposureTable" class="pf-player-grid"></div></details>
       </section>
+      </details>
+      <details class="phone-fold" data-phone-fold="gameday-byes" open><summary>Bye-Week Concentration</summary>
       <section class="portfolio-panel">
         <div class="draft-panel-heading"><div><h3>Bye-Week Concentration</h3><span class="draft-subtitle">Who you lose each week, across every league</span></div></div>
         <div id="portfolioByeTable" class="bye-board"></div>
       </section>
+      </details>
       <details class="gm-secondary">
         <summary>All roster suggestions</summary><p id="recommendationMeta" class="draft-subtitle"></p>
         <div id="recommendationTable" class="rec-list"></div>
       </details>
+      <details class="phone-fold" data-phone-fold="gameday-acquisition" open><summary>Acquisition Impact Across Leagues</summary>
       <section class="portfolio-panel">
         <div class="draft-panel-heading"><div><h3>Acquisition Impact Across Leagues</h3><span class="draft-subtitle">Compare roster need and point impact before adding a player.</span></div></div>
         <label class="portfolio-player-picker">Player to compare<select id="portfolioMovePlayer"></select></label>
         <div id="portfolioMoveTable" class="pf-move"></div>
       </section>
+      </details>
+      <details class="phone-fold" data-phone-fold="gameday-player-alerts" open><summary>Player Alerts</summary>
       <section class="portfolio-panel">
         <div class="draft-panel-heading"><div><h3>Player Alerts</h3><span id="alertPermissionStatus" class="draft-subtitle">In-app injury and availability alerts for watched players</span></div></div>
         <div class="alert-controls">
@@ -858,6 +870,7 @@
         <div id="playerAlertFeed" class="player-alert-feed"></div>
         <div id="playerWatchlist" class="player-watchlist"></div>
       </section>
+      </details>
       <details class="gm-secondary">
         <summary>Manager activity</summary><p id="tendencyMeta" class="draft-subtitle">Recent transactions.</p>
         <div id="managerTendencyTable" class="tendency-grid"></div>
@@ -1212,7 +1225,7 @@
     </div>
     <div data-note-for="tab-roster"><p class="comparison-note"><strong>Start or sit.</strong> Changes come from the same projected-best lineup as Lineup Optimizer, using your league's scoring. How sure to be depends on the gap in projected points. In Weeks 1 to 16 of 2026, among players at the same position, the higher projection scored more 52% of the time with a gap under 1 point (coin flip, so no change is suggested), 58% at 1 to 3 (close call), 65% at 3 to 5 (good call) and 75% at 5 or more (clear call). A player listed Questionable counts as one point worse. The backup for a Questionable starter is someone whose game has not started by then. Betting lines, matchups and bad weeks are shown as background and never change a call. Bad weeks are finishes outside the top 24 at quarterback and tight end, or the top 48 at running back and receiver.</p><p class="comparison-note"><strong>Floor and ceiling</strong> are where a score usually lands for a player at that position with that projection who plays: about 6 weeks in 10 fall between them, 2 below and 2 above. They come from 13,600 player games since 2021 in half PPR. A player's own season highs and lows predicted the next game less well, so those are shown separately. Kickers, defenses and players projected under 6 have no range.</p><p class="comparison-note"><strong>Two backs on one team.</strong> In 457 games since 2021 where two teammates were both projected for 8 or more, their scores did not move against each other, and together they scored as much as backs from two teams. So this is flagged, but it never changes a call.</p><p class="comparison-note"><strong>Risky backs.</strong> A back projected for 8 or more is flagged when this is their first game back after missing at least one, or when they fell under half the snaps last game while a teammate took them. This never changes a call. We checked about 3,250 games from 2021 to Week 16 of 2026, in half PPR. In 95 first games back, scores matched the projection on average, but 36% had a clearly smaller share of snaps than usual, against 20% of other backs. Of 191 backs losing snaps, 54% were back near their old share the next game, and 29% scored under half their projection, against 21% of others. That last gap came mostly from 2021 and 2022.</p></div>
     <div data-note-for="tab-roster"><p class="comparison-note"><strong>Waiver suggestions.</strong> During the season, a move has to help over all the weeks left, using Sleeper's weekly projections and your league's scoring. Your best players and anyone on bye are never a drop, except kickers and defenses, and nobody worth more than the players on waivers is dropped for a short-term gain. In a redraft league's playoffs, this week counts most. Leagues that keep players protect long-term value all year. There, a long-term pickup needs a steady or growing role, a position you are not already set at, and a drop you can spare: a kicker or defense no better than waivers goes first, and rookies, players with a real role and useful playoff backups stay. Trade value is the Trade Analyzer's scale, where stars are about 6,000 or more. A close call means the two players project within 3 points.</p></div>
-    <div data-note-for="tab-waiver"><p class="comparison-note"><strong>Waiver suggestions.</strong> During the season, a move has to help over all the weeks left, using Sleeper's weekly projections and your league's scoring. Your best players and anyone on bye are never a drop, except kickers and defenses, and nobody worth more than the players on waivers is dropped for a short-term gain. In a redraft league's playoffs, this week counts most. Leagues that keep players protect long-term value all year. There, a long-term pickup needs a steady or growing role, a position you are not already set at, and a drop you can spare: a kicker or defense no better than waivers goes first, and rookies, players with a real role and useful playoff backups stay. Trade value is the Trade Analyzer's scale, where stars are about 6,000 or more. A close call means the two players project within 3 points.</p></div>
+    <div data-note-for="tab-waiver"><p class="comparison-note"><strong>Waiver suggestions.</strong> During the season, a move has to help over all the weeks left, using Sleeper's weekly projections and your league's scoring. Your best players and anyone on bye are never a drop, except kickers and defenses, and nobody worth more than the players on waivers is dropped for a short-term gain. In a redraft league's playoffs, this week counts most. Leagues that keep players protect long-term value all year. There, a long-term pickup needs a steady or growing role, a position you are not already set at, and a drop you can spare: a kicker or defense no better than waivers goes first, and rookies, players with a real role and useful playoff backups stay. Trade value is the Trade Analyzer's scale, where stars are about 6,000 or more. A close call means the two players project within 3 points. Each move builds on the one above it and uses that league's own scoring. Check whether a player is on waivers, because a claim may not clear before kickoff.</p></div>
     <div data-note-for="tab-weekly-matchups">
       <p class="comparison-note">Startable minimums: QB 14, RB/WR 8, TE 6 projected points, inclusive. Show all keeps lower projections below those minimums and labels them low output. The top 12 are ranked by projection with 25% of positional defensive allowance deviation, capped at ±10%; this is illustrative, not a new projection or calibrated probability. Projections may already include matchup. Higher matchup ratings are easier: 0–100 percentile of fantasy points allowed to the entire position, using up to six prior completed NFL weeks. At least three games per defense and 24 qualifying defenses are required. Standard/half/PPR scoring only; custom bonuses are not included. Descriptive, not opponent-strength adjusted; not a receiver-versus-cornerback grade. Injuries, role changes and weather can outweigh the matchup. No seeded schedule grades are used here.</p>
     </div>
@@ -1222,33 +1235,33 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20270101-deadline-1"></script>
-<script src="monetization-config.js?v=20270101-deadline-1"></script>
-<script src="data-fetch.js?v=20270101-deadline-1"></script>
-<script src="scoring.js?v=20270101-deadline-1"></script>
-<script src="demo-league.js?v=20270101-deadline-1"></script>
-<script src="league-records.js?v=20270101-deadline-1"></script>
-<script src="weekly-recap.js?v=20270101-deadline-1"></script>
-<script src="season-wrapped.js?v=20270101-deadline-1"></script>
-<script src="league-history.js?v=20270101-deadline-1"></script>
-<script src="workspace-backup.js?v=20270101-deadline-1"></script>
-<script src="playoff-simulator.js?v=20270101-deadline-1"></script>
-<script src="weekly-matchups.js?v=20270101-deadline-1"></script>
-<script src="backfield-cards.js?v=20270101-deadline-1"></script>
-<script src="downfield-cards.js?v=20270101-deadline-1"></script>
-<script src="player-ranks.js?v=20270101-deadline-1"></script>
-<script src="analytics-chart.js?v=20270101-deadline-1"></script>
-<script src="share-cards.js?v=20270101-deadline-1"></script>
-<script src="feedback.js?v=20270101-deadline-1"></script>
-<script src="playoff-results.js?v=20270101-deadline-1"></script>
-<script src="playoff-push.js?v=20270101-deadline-1"></script>
-<script src="lineup-calls.js?v=20270101-deadline-1"></script>
-<script src="pickup-planner.js?v=20270101-deadline-1"></script>
-<script src="waiver-day.js?v=20270101-deadline-1"></script>
-<script src="league-schedule.js?v=20270101-deadline-1"></script>
-<script src="usage-metrics.js?v=20270101-deadline-1"></script>
-<script src="app.js?v=20270101-deadline-1"></script>
-<script src="release-updates.js?v=20270101-deadline-1"></script>
-<script src="gameday.js?v=20270101-deadline-1"></script>
+<script src="pwa.js?v=20270102-phone-pages-1"></script>
+<script src="monetization-config.js?v=20270102-phone-pages-1"></script>
+<script src="data-fetch.js?v=20270102-phone-pages-1"></script>
+<script src="scoring.js?v=20270102-phone-pages-1"></script>
+<script src="demo-league.js?v=20270102-phone-pages-1"></script>
+<script src="league-records.js?v=20270102-phone-pages-1"></script>
+<script src="weekly-recap.js?v=20270102-phone-pages-1"></script>
+<script src="season-wrapped.js?v=20270102-phone-pages-1"></script>
+<script src="league-history.js?v=20270102-phone-pages-1"></script>
+<script src="workspace-backup.js?v=20270102-phone-pages-1"></script>
+<script src="playoff-simulator.js?v=20270102-phone-pages-1"></script>
+<script src="weekly-matchups.js?v=20270102-phone-pages-1"></script>
+<script src="backfield-cards.js?v=20270102-phone-pages-1"></script>
+<script src="downfield-cards.js?v=20270102-phone-pages-1"></script>
+<script src="player-ranks.js?v=20270102-phone-pages-1"></script>
+<script src="analytics-chart.js?v=20270102-phone-pages-1"></script>
+<script src="share-cards.js?v=20270102-phone-pages-1"></script>
+<script src="feedback.js?v=20270102-phone-pages-1"></script>
+<script src="playoff-results.js?v=20270102-phone-pages-1"></script>
+<script src="playoff-push.js?v=20270102-phone-pages-1"></script>
+<script src="lineup-calls.js?v=20270102-phone-pages-1"></script>
+<script src="pickup-planner.js?v=20270102-phone-pages-1"></script>
+<script src="waiver-day.js?v=20270102-phone-pages-1"></script>
+<script src="league-schedule.js?v=20270102-phone-pages-1"></script>
+<script src="usage-metrics.js?v=20270102-phone-pages-1"></script>
+<script src="app.js?v=20270102-phone-pages-1"></script>
+<script src="release-updates.js?v=20270102-phone-pages-1"></script>
+<script src="gameday.js?v=20270102-phone-pages-1"></script>
 </body>
 </html>
