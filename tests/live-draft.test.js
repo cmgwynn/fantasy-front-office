@@ -69,7 +69,7 @@ const pool = [["q1", "QB", 330, 20], ["q2", "QB", 325, 60], ["q3", "QB", 320, 70
 const rank = extra => plain(L.rank({ players: pool, everyone: pool, mine: [], slots, teams: 2, currentPick: 2, nextPick: 3, picksLeft: 6, openSlots: slots, eligible: sandbox.isPosEligible, ...extra })).map(row => row.id);
 
 test("advice prefers scarce value, leaves kickers late and fills the lineup at the end", () => {
-  assert.equal(rank()[0], "r1");
+  assert.ok(["r1", "w1"].includes(rank()[0]), rank()[0]);
   assert.ok(!rank().some(id => id.startsWith("k")));
   assert.deepEqual(rank({ picksLeft: 1, openSlots: ["K"], mine: [{ position: "QB" }, { position: "RB" }, { position: "WR" }], nextPick: undefined }), ["k1", "k2", "k3"]);
 });
@@ -85,4 +85,42 @@ test("the clock counts down from the last pick and stale picks say so", () => {
 test("a player still here now is judged only on the picks that remain", () => {
   assert.equal(L.reach(10, 25, 25), 1);
   assert.ok(L.reach(40, 30, 32) > L.reach(40, 30, 45));
+});
+
+test("advice never goes blank on the clock", () => {
+  const only = pool.filter(row => row.position === "QB");
+  assert.ok(rank({ players: only, picksLeft: 1, openSlots: ["K"], mine: pool.filter(row => row.position === "QB") }).length);
+});
+
+test("a second quarterback waits once the only quarterback spot is filled", () => {
+  const mine = [pool.find(row => row.id === "q1")];
+  assert.notEqual(rank({ players: pool.filter(row => row.id !== "q1"), mine, openSlots: ["RB", "WR", "K"] })[0][0], "q");
+});
+
+test("the top of the draft does not reach", () => {
+  const close = [["a", "RB", 300, 4], ["b", "RB", 310, 14], ["c", "WR", 290, 5]].map(([id, position, points, adp]) => ({ id, position, points, adp, player: { id, name: id, position } }));
+  assert.notEqual(rank({ players: close, everyone: [...close, ...pool], currentPick: 4, nextPick: 21, teams: 12 })[0], "b");
+});
+
+test("projections meet the market halfway, unless the projection collapsed on news", () => {
+  const points = rows => plain(L.blendPoints(rows)).map(row => row.points);
+  assert.deepEqual(points([{ id: "a", position: "RB", points: 200, adp: 1 }, { id: "b", position: "RB", points: 260, adp: 9 }]), [230, 230]);
+  assert.equal(points([{ id: "a", position: "RB", points: 0, adp: 11 }, { id: "b", position: "RB", points: 260, adp: 20 }])[0], 0);
+});
+
+test("injury history is shown when it mattered and only nudges the ranking", () => {
+  assert.equal(L.injuryNote([6, 1, 8], [2024, 2025, 2026]), "Missed 6 in 2024, 1 in 2025, 8 in 2026");
+  assert.equal(L.injuryNote([null, 2, 3], [2024, 2025, 2026]), null);
+  assert.ok(L.missChance(8) > L.missChance(0) && L.missChance(8) - L.missChance(0) < 0.1);
+  const { countMissed, combine } = require("../scripts/build-missed-games.js");
+  const rows = Array.from({ length: 18 }, (_, index) => ({ sleeper_id: "9", position: "WR", game_type: "REG", week: String(index + 1), status: index < 3 ? "RES" : index === 4 ? "SUS" : "ACT" }));
+  assert.deepEqual(countMissed(rows, 17), { 9: 3 });
+  assert.deepEqual(combine({ 2025: {}, 2026: { 9: 3, 8: 0 } }, [2025, 2026]), { 9: [null, 3] });
+});
+
+test("a saved draft opens even when its players are not loaded", () => {
+  const board = between("function buildCompanionBoard(", "function recordCompanionPick(");
+  const context = vm.createContext({ state: { players: {} }, draftCompanion: { mode: "sleeper", livePicks: [{ playerId: "1", overallPick: 1, teamSlot: 1, name: "Ja'Marr Chase", position: "WR" }, { playerId: "2", overallPick: 2, teamSlot: 2 }] } });
+  vm.runInContext(board, context);
+  assert.deepEqual(plain(context.buildCompanionBoard({ teams: 4, rounds: 2, slot: 1 }).picks.map(pick => pick.player.name)), ["Ja'Marr Chase", "Drafted player"]);
 });

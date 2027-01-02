@@ -507,10 +507,13 @@ cached copies were measured up to 35 seconds old. A failed check keeps the last
 board, says how old it is and retries. Snake, reversal-round and straight-order
 drafts, rookie-only pools, keepers and traded picks are supported; auctions and
 defensive players are not.
-`live-draft.js` ranks who to take from league-scored season projections, what is
-left at each position, open lineup spots, the chance a player lasts to the next
-pick and Sleeper's average draft position for the league's format. Dynasty drafts
-use dynasty draft position only. Practice and manual modes use the same advice.
+`live-draft.js` ranks who to take by adding each player to your roster and playing
+out 80 imagined weeks, with projections half from league-scored season totals and
+half from draft position, a waiver-wire floor, the chance a player lasts to your
+next pick, and a pull toward when players really go. Past missed games
+(`data/missed-games.json`, nflverse rosters) are shown and count only slightly,
+because they barely predict new injuries. Dynasty drafts use dynasty draft
+position only. Practice and manual modes use the same advice.
 No picks are submitted to Sleeper. Its API documentation requires commercial
 licensing; this integration does not resolve that existing launch requirement.
 
