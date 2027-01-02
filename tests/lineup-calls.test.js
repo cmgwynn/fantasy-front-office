@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { plan, verdict, marks, worthSwitching, usualRange, sharedBacks } = require("../lineup-calls.js");
+const { plan, verdict, marks, worthSwitching, usualRange, sharedBacks, backRisk, riskText } = require("../lineup-calls.js");
 
 const p = (id, position, projectedPoints, extra = {}) => ({ id, name: id, position, projectedPoints, injuryStatus: "Healthy", ...extra });
 const fits = (player, slot) => player.position === slot || (slot === "FLEX" && ["RB", "WR", "TE"].includes(player.position));
@@ -127,4 +127,38 @@ test("a bench player who only ties a starter is never described as starting", ()
   assert.equal(result.changes.length + result.flips.length, 0);
   assert.deepEqual(result.shared, []);
   assert.deepEqual(result.keeps.map(keep => keep.player.id), ["addison"]);
+});
+
+// Each game lists [id, team, share of snaps, carries plus targets] for the backs who played.
+const week = (number, ...backs) => ({ week: number, rows: backs.map(([id, team, share, chances]) => ({ player_id: id, team, player: { first_name: "", last_name: id }, stats: { off_snp: share * 100, tm_off_snp: 100, rush_att: chances } })) });
+const both = (number, own, mate) => week(number, ["brown", "CIN", own, 15], ["perine", "CIN", mate, 6]);
+
+test("a back in their first game back is flagged with the teammate who filled in", () => {
+  const weeks = [both(13, 0.64, 0.35), both(14, 0.82, 0.3), both(15, 0.71, 0.3), week(16, ["perine", "CIN", 0.72, 24])];
+  const risk = backRisk({ id: "brown", team: "CIN", weeks });
+  assert.deepEqual([risk.kind, risk.missed, risk.atLeast, risk.mate.name, risk.mate.chances], ["returning", 1, false, "perine", 24]);
+  assert.match(riskText({ player: { name: "brown" }, risk }).title, /back after missing 1 game$/);
+  assert.equal(backRisk({ id: "brown", team: "CIN", weeks, available: id => id !== "perine" }).mate, null, "A teammate who is out now is not a threat.");
+  assert.equal(backRisk({ id: "brown", team: "CIN", weeks: [...weeks.slice(0, 3), week(16, ["other", "DAL", 0.7, 20])] }), null, "A bye is not a missed game.");
+  assert.equal(backRisk({ id: "brown", team: "DAL", weeks: [...weeks.slice(0, 3), both(16, 0.7, 0.3)] }), null, "A traded back who played last week did not miss a game.");
+});
+
+test("a back gone longer than the weeks we load needs a real role this season", () => {
+  const weeks = [1, 2, 3].map(number => week(number, ["perine", "CIN", 0.7, 20]));
+  const risk = backRisk({ id: "brown", team: "CIN", weeks, seasonShare: 0.6 });
+  assert.match(riskText({ player: { name: "brown" }, risk }).title, /at least 3 games/);
+  assert.equal(backRisk({ id: "brown", team: "CIN", weeks, seasonShare: 0.2 }), null);
+  assert.equal(backRisk({ id: "brown", team: "CIN", weeks }), null);
+});
+
+test("a back is losing snaps only when a teammate takes them and the share falls under half", () => {
+  const before = [both(13, 0.6, 0.3), both(14, 0.6, 0.3), both(15, 0.6, 0.3)];
+  const risk = backRisk({ id: "brown", team: "CIN", weeks: [...before, both(16, 0.4, 0.55)] });
+  assert.deepEqual([risk.kind, risk.mate.name], ["losing", "perine"]);
+  assert.match(riskText({ player: { name: "brown" }, risk }).detail, /40% of snaps last game, down from 60%/);
+  const limited = backRisk({ id: "brown", team: "CIN", weeks: [...before, week(16, ["perine", "CIN", 0.4, 20]), both(17, 0.2, 0.7)] });
+  assert.match(riskText({ player: { name: "brown" }, risk: limited }).title, /small role in the first game back/, "Coming back slowly from an injury is not losing the job.");
+  assert.equal(backRisk({ id: "brown", team: "CIN", weeks: [...before, both(16, 0.52, 0.45)] }), null);
+  assert.equal(backRisk({ id: "brown", team: "CIN", weeks: [...before, both(16, 0.4, 0.32)] }), null);
+  assert.equal(backRisk({ id: "brown", team: "CIN", weeks: [] }), null);
 });

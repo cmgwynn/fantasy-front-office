@@ -2505,6 +2505,8 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
 .lc-close summary { padding:9px 12px; color:var(--text-muted); font-size:12px; cursor:pointer; }
 .lc-close summary b, .lc-check p b { color:var(--text-main); }
 .rw-moves li.lc-check { display:block; }
+.lc-risk p b, .startsit-risk b { color:var(--warn); }
+.startsit-risk { margin:6px 0; color:var(--text-muted); font-size:12px; }
 .rw-player small.is-over { font-weight:700; }
 .rw-player small b { color:var(--text-main); }
 .lc-verdict { font-weight:700; }

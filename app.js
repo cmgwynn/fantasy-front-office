@@ -5335,7 +5335,8 @@ function renderOptimizerTab(idx) {
     message.textContent = "No projected upgrades. Your starters are already selected.";
     rowsEl.appendChild(message);
   }
-  (FFOLineupCalls.forTeam(tm)?.shared || []).map(FFOLineupCalls.sharedBacksText).forEach(text => {
+  const lineupCalls = FFOLineupCalls.forTeam(tm);
+  [...(lineupCalls?.risks || []).map(FFOLineupCalls.riskText).map(text => ({ ...text, title: `Risk: ${text.title}` })), ...(lineupCalls?.shared || []).map(FFOLineupCalls.sharedBacksText)].forEach(text => {
     const note = document.createElement("p");
     note.className = "comparison-note";
     note.textContent = `${text.title}. ${text.detail}`;
@@ -10818,6 +10819,38 @@ function getPlayerSeasonLog(player) {
   return summary.log.length ? summary : { reason: "No games played yet this season." };
 }
 
+// Snap counts for every running back over the last six weeks, oldest first, for the workload warnings. Null until all have
+// loaded: with a week missing, a back who played could look like one who was out.
+const backWeekLoads = new Map();
+function getRecentBackWeeks(player) {
+  if (state.workspaceSnapshot || state.activeLeague?.isDemo || player.isDemo || state.activeLeague?.provider === "yahoo") return null;
+  const season = String(state.activeLeague?.season || state.season), key = `${season}:${state.week}`;
+  const weeks = Array.from({ length: Math.min(6, state.week - 1) }, (_, index) => state.week - 1 - index).reverse();
+  const saved = backWeekLoads.get(key);
+  if (!weeks.length) return null;
+  if (!saved || (saved.failedAt && Date.now() - saved.failedAt > PLAYER_LOG_RETRY_MS)) {
+    const isOptimizerOpen = () => document.getElementById("tab-opt")?.classList.contains("active");
+    if (!isStartSitOpen() && !isOptimizerOpen()) return null;
+    const entry = {};
+    backWeekLoads.set(key, entry);
+    Promise.all(weeks.map(async week => {
+      const rows = await fetchJson(`https://api.sleeper.app/stats/nfl/${encodeURIComponent(season)}/${week}?season_type=regular&position[]=RB`);
+      if (!Array.isArray(rows) || !rows.length) throw new Error(`No running back stats for Week ${week}.`);
+      return { week, rows };
+    })).then(data => {
+      entry.weeks = data;
+      renderStartSitViews();
+      if (isOptimizerOpen()) renderOptimizerTab(Number(document.getElementById("teamSelect")?.value || 0));
+    }).catch(() => { entry.failedAt = Date.now(); });
+    return null;
+  }
+  if (!saved.weeks) return null;
+  // If the schedule says this team played last week but its snaps are not in yet, there is nothing to judge.
+  const team = normalizeTeamCode(player.team), last = saved.weeks.at(-1);
+  const played = plannerScheduleSources.get(season)?.schedule?.[team]?.[last.week];
+  return played && !last.rows.some(row => normalizeTeamCode(row.team) === team && row.stats?.off_snp > 0) ? null : saved.weeks;
+}
+
 function ordinal(value) {
   const tens = value % 100;
   return `${value}${tens > 10 && tens < 14 ? "th" : ["th", "st", "nd", "rd"][value % 10] || "th"}`;
@@ -10921,8 +10954,8 @@ function renderStartSitAdvice() {
   const hasBars = logs.some(summary => summary.log);
   target.innerHTML = `<h3>${escape(heading)}</h3>${renderStartSitEdges([a, b], edges)}<p class="comparison-note">${escape(advice.reason || advice.basis)}. ${actionable ? kickoffVerified ? "Both players are on your active roster; eligible slots and known kickoff locks checked." : "Provisional roster comparison: kickoff eligibility is unverified." : `Informational only: ${escape(scenario.reason || "Both players must be on your active roster to act on this start/sit comparison.")}`}${projectionWarning}</p>
     <div class="comparison-cards">${[a, b].map((player, index) => {
-      const matchup = matchups[index], update = getPlayerStatusUpdate(player), range = FFOLineupCalls.rangeFor(player);
-      return `<div class="startsit-player"><div class="startsit-name">${renderComparisonPortrait(player)}<div><strong>${escape(player.name)}</strong><small>${escape(`${player.position} · ${player.team}`)}</small></div><b>${Number.isFinite(player.projectedPoints) ? player.projectedPoints.toFixed(1) : "—"}<small>projected</small></b></div>${renderStartSitMatchup(player, ranks[index], matchup, teamPoints[index])}${range ? `<p class="startsit-range">Usual floor <b>${range.floor.toFixed(0)}</b> · ceiling <b>${range.ceiling.toFixed(0)}</b></p>` : ""}${renderStartSitLog(player, logs[index], scaleMax)}<p class="comparison-note">${escape(workload(player))}</p><details class="gm-action-details"><summary>Status source</summary><p class="comparison-note">${escape(update.label)}</p></details></div>`;
+      const matchup = matchups[index], update = getPlayerStatusUpdate(player), range = FFOLineupCalls.rangeFor(player), risk = getPlayerGameDayStatus(player).locked || unavailable(player) ? null : FFOLineupCalls.riskFor(player), warning = risk && FFOLineupCalls.riskText({ player, risk });
+      return `<div class="startsit-player"><div class="startsit-name">${renderComparisonPortrait(player)}<div><strong>${escape(player.name)}</strong><small>${escape(`${player.position} · ${player.team}`)}</small></div><b>${Number.isFinite(player.projectedPoints) ? player.projectedPoints.toFixed(1) : "—"}<small>projected</small></b></div>${renderStartSitMatchup(player, ranks[index], matchup, teamPoints[index])}${range ? `<p class="startsit-range">Usual floor <b>${range.floor.toFixed(0)}</b> · ceiling <b>${range.ceiling.toFixed(0)}</b></p>` : ""}${warning ? `<p class="startsit-risk"><b>Risk: ${escape(warning.title)}.</b> ${escape(warning.detail)}</p>` : ""}${renderStartSitLog(player, logs[index], scaleMax)}<p class="comparison-note">${escape(workload(player))}</p><details class="gm-action-details"><summary>Status source</summary><p class="comparison-note">${escape(update.label)}</p></details></div>`;
     }).join("")}</div>
     ${hasBars ? `<p class="startsit-legend"><span class="good">Good week</span><span class="ok">Average</span><span class="bad">Bad week</span><span class="line">Projection</span>${logs.some(summary => summary.log?.some(game => game.partial)) ? '<span class="partial">Under half the snaps, not counted</span>' : ""}</p>` : ""}`;
   setPageNote("compareNotes", `<p class="comparison-note"><strong>Matchup rank</strong> orders all 32 defenses by fantasy points allowed per game to the position this season, using Sleeper's standard totals. 1st allows the most. <strong>Good weeks</strong> are top-12 finishes for quarterbacks and tight ends and top-24 for running backs and wide receivers. <strong>Bad weeks</strong> are finishes outside the top 24 and top 48. Kickers and defenses use 10 or more points and under 5. A quarterback's games with under half the snaps are shown but not counted.</p><p class="comparison-note"><strong>Usual floor and ceiling</strong> are where about 6 weeks in 10 land for a player at that position with that projection, from games since 2021 in half PPR.</p><p class="comparison-note"><strong>Expected points</strong> are what the betting spread and total imply for the player's team.</p><p class="comparison-note"><strong>How much to trust them:</strong> in close calls since 2021, a team expected to score at least 5 more points had the better quarterback 63% of the time and the better running back 54%. It did not help with receivers. The easier matchup and fewer bad weeks picked the higher scorer only about half the time, so treat them as background.</p>${advice.adjusted ? `<p class="comparison-note">Matchup sensitivity: ${escape(a.name)} ${advice.adjusted.a.toFixed(1)} vs ${escape(b.name)} ${advice.adjusted.b.toFixed(1)}. Illustrative, not a new projection.</p>` : ""}<p class="comparison-note">${escape(getProjectionSourceNote())} Sensitivity applies 25% of defense-vs-position deviation from the sampled mean, capped at ±10%; projections may already include matchup. Workload is context, not an extra bonus on top of projections. Injury flags require official active-list confirmation. Matchups are positional totals, not individual CB coverage; weather and role news are not included. ${advice.close ? "Treat this close call as uncertain, not a decisive edge. " : ""}Unknown kickoffs do not confirm a player is unlocked. The Lineup Optimizer remains projection-based and unchanged by this sensitivity model.</p>`);
