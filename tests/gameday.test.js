@@ -439,3 +439,25 @@ test("league cards pair both lineups in one row per slot and mark the better pro
   assert.equal((rows[0].match(/is-ahead/g) || []).length, 1);
   assert.doesNotMatch(html, /class="gd-opp"/);
 });
+
+test("the connected note shows for a new connection, not each time a saved league syncs again", () => {
+  const source = read("gameday.js"), app = read("app.js");
+  const store = { sources: [] };
+  const welcome = { hidden: true, querySelector: () => ({}) };
+  const context = vm.createContext({
+    URLSearchParams, location: { search: "" }, gd: {}, connectReturnTab: "", connectionTransaction: {},
+    readStore: () => store, writeStore: () => true, renderSavedManager() {}, applyToolDeepLink() {},
+    state: { managers: [{ teamName: "Mine" }], activeLeague: { name: "League" } },
+    document: { getElementById: id => id === "connectionWelcome" ? welcome : { value: "0", classList: { contains: () => false } } }
+  });
+  vm.runInContext(source.slice(source.indexOf("  function sourceKey("), source.indexOf("  function removeSource(")) +
+    app.slice(app.indexOf("function finishConnection("), app.indexOf("\nfunction renderConnectionLayout(")), context);
+  const sync = userId => context.finishConnection(context.rememberSource({ type: "sleeper", userId }));
+  sync("1");
+  assert.equal(welcome.hidden, false, "A first connection confirms which team was picked.");
+  sync("1");
+  assert.equal(welcome.hidden, true, "Reloading a saved league must not bring the note back.");
+  sync("2");
+  assert.equal(welcome.hidden, false, "A second account is a new connection.");
+  assert.equal(app.match(/finishConnection\(isNew\);/g).length, 3, "Every provider must say whether the connection is new.");
+});

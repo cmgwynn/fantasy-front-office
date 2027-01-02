@@ -56,10 +56,11 @@
     return `${source.type}:${source.leagueId}`;
   }
 
+  // Returns true when this connection was not already saved.
   function rememberSource(source) {
-    if (!source || !["sleeper", "espn", "yahoo"].includes(source.type)) return;
-    if (source.type === "sleeper" && !source.userId) return;
-    if (source.type !== "sleeper" && !source.leagueId) return;
+    if (!source || !["sleeper", "espn", "yahoo"].includes(source.type)) return false;
+    if (source.type === "sleeper" && !source.userId) return false;
+    if (source.type !== "sleeper" && !source.leagueId) return false;
     const store = readStore();
     const key = sourceKey(source);
     const clean = { ...source, savedAt: Date.now() };
@@ -73,6 +74,7 @@
     }
     gd.loadedAt = 0;
     renderSavedManager();
+    return index < 0;
   }
 
   function removeSource(key) {
