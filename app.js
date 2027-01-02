@@ -1150,9 +1150,22 @@ function finishConnection(isNew) {
   welcome.querySelector("[data-connection-welcome]").textContent = `Connected ${state.activeLeague.name}. Your team: ${manager?.teamName || "not found"}. If that's wrong, open the league and change Team. Make lineup changes in your league app, not here.`;
 }
 
+// Set when a link or the last saved league belongs to a provider that is switched off.
+let pausedProvider = "";
+
+function renderProviderNotice(sources) {
+  const notice = document.getElementById("providerNotice");
+  const saved = sources.filter(source => FFOProviders.isPaused(source.type)).map(source => source.type);
+  const names = [...new Set([pausedProvider, ...saved])].filter(FFOProviders.isPaused, FFOProviders).map(provider => FFOProviders.labels[provider]);
+  notice.hidden = !names.length;
+  const text = names.length ? `${names.join(" and ")} leagues are paused. Fantasy Front Office works with Sleeper only for now. Anything you saved here before is still in this browser.` : "";
+  if (notice.textContent !== text) notice.textContent = text;
+}
+
 function renderConnectionLayout() {
   const sources = window.FFOGameday?.readStore().sources || [];
-  const connected = sources.length > 0 || Boolean(state.activeLeague && !state.activeLeague.isDemo);
+  renderProviderNotice(sources);
+  const connected = sources.some(source => FFOProviders.isOn(source.type)) || Boolean(state.activeLeague && !state.activeLeague.isDemo);
   document.getElementById("connectionSettingsLabel").textContent = connected ? "Add or sync another league" : "Connect your first league";
   const saved = document.getElementById("connectedSources");
   saved.hidden = !sources.length;
@@ -1437,17 +1450,17 @@ function updateCompanionProviderControls() {
   const button = document.getElementById("companionOpenLeague");
   if (!button || !isExtensionPanel) return;
   const url = getProviderLeagueUrl();
-  const provider = state.activeLeague?.provider === "sleeper" ? "Sleeper" : "ESPN";
+  const provider = FFOProviders.labels[state.activeLeague?.provider] || "Sleeper";
   const target = url?.includes("/draft/") ? "draft" : "league";
   button.textContent = url ? `Open ${provider} ${target}` : "Open league";
   button.disabled = !url;
-  button.title = url ? `Show your ${provider} ${target} in the current tab` : "Connect a Sleeper or ESPN league first";
+  button.title = url ? `Show your ${provider} ${target} in the current tab` : "Connect a Sleeper league first";
 }
 
 function openProviderInCurrentTab() {
   const url = getProviderLeagueUrl();
   const status = document.getElementById("companionStatus");
-  if (!url) { status.textContent = "Connect a Sleeper or ESPN league first."; return; }
+  if (!url) { status.textContent = "Connect a Sleeper league first."; return; }
   if (extensionPanelOrigin) window.parent.postMessage({ type: "ffo-panel:open", url }, extensionPanelOrigin);
   else window.open(url, "_blank", "noopener,noreferrer");
 }
@@ -2790,7 +2803,7 @@ async function initApp(skipUrlAccountSync = false, forceRefreshSources = false, 
   }
   if (["sleeper", "espn", "yahoo"].includes(startupParams.get("provider"))) {
     const providerSelect = document.getElementById("providerSelect");
-    if (providerSelect) providerSelect.value = startupParams.get("provider");
+    if (providerSelect) providerSelect.value = FFOProviders.pick(startupParams.get("provider"));
     updateProviderControls();
   }
   state.season = getCalendarNflSeason();
@@ -2869,7 +2882,7 @@ async function initApp(skipUrlAccountSync = false, forceRefreshSources = false, 
   const providerFromLink = params.get("provider") || (params.has("user") ? "sleeper" : "");
   if (["sleeper", "espn", "yahoo"].includes(providerFromLink)) {
     const providerSelect = document.getElementById("providerSelect");
-    if (providerSelect) providerSelect.value = providerFromLink;
+    if (providerSelect) providerSelect.value = FFOProviders.pick(providerFromLink);
     updateProviderControls();
   }
   if (!skipUrlAccountSync && (params.get("user") || params.get("league"))) {
@@ -2922,6 +2935,7 @@ async function syncUserAccount({ leagueKey = "", season = state.season } = {}) {
   rememberConnectionFields();
   const provider = document.getElementById("providerSelect")?.value || "";
   if (!provider) { setStatus("Choose a provider first."); return; }
+  if (FFOProviders.isPaused(provider)) { setStatus(`${FFOProviders.labels[provider]} leagues are paused. Connect a Sleeper league instead.`); return false; }
   if (provider === "espn") return syncEspnAccount({ leagueKey, season });
   if (provider === "yahoo") { setStatus("Choose a Yahoo roster CSV or JSON file to import. Direct sign-in needs a secure OAuth backend."); return; }
   const u = document.getElementById("usernameInput")?.value.trim();
@@ -3155,6 +3169,9 @@ async function importYahooRosterFile(file, { demo = false } = {}) {
 
 function updateProviderControls() {
   renderConnectionLayout();
+  const field = document.querySelector(".provider-field");
+  if (field) field.hidden = FFOProviders.enabled.length < 2;
+  document.querySelectorAll("#providerSelect option").forEach(option => { option.disabled = FFOProviders.isPaused(option.value); });
   const provider = document.getElementById("providerSelect")?.value || "";
   const espn = provider === "espn";
   const sleeper = provider === "sleeper";
@@ -3164,8 +3181,8 @@ function updateProviderControls() {
   const button = document.getElementById("syncBtn");
   const yahooImportLabel = document.getElementById("yahooImportLabel");
   const help = document.getElementById("providerHelp");
-  if (label) label.textContent = espn ? "LEAGUE ID(S)" : (sleeper ? "ACCOUNT" : (yahoo ? "YAHOO" : "ACCOUNT / LEAGUE"));
-  if (input) { input.placeholder = espn ? "ESPN league ID(s), comma-separated" : (sleeper ? "Sleeper username..." : (yahoo ? "Use roster import" : "Choose a provider first")); input.hidden = yahoo; }
+  if (label) label.textContent = espn ? "LEAGUE ID(S)" : (sleeper ? "Sleeper username" : (yahoo ? "YAHOO" : "ACCOUNT / LEAGUE"));
+  if (input) { input.placeholder = espn ? "ESPN league ID(s), comma-separated" : (sleeper ? "Your Sleeper username" : (yahoo ? "Use roster import" : "Choose a provider first")); input.hidden = yahoo; }
   if (yahooImportLabel) yahooImportLabel.hidden = !yahoo;
   if (button) { button.textContent = espn ? "Import League(s)" : (sleeper ? "Sync Account" : "Connect"); button.disabled = !provider || yahoo; button.hidden = yahoo; }
   if (help) {
@@ -3178,7 +3195,7 @@ function updateProviderControls() {
         <li>If you are the league manager, you can flip that setting yourself, then press <i>Import League(s)</i> again.</li>
       </ol><p>Never paste your ESPN password or cookies (espn_s2 / SWID) into this or any site.</p></details>`;
     } else {
-      help.innerHTML = sleeper ? "Use your Sleeper username, not email. Loads all your leagues." : (yahoo ? 'Manual snapshot, not Yahoo sign-in or live sync. <a href="/downloads/yahoo-roster-template.csv" download>Download CSV template</a> · <a href="/downloads/yahoo-roster-example.json" download>JSON example with scoring</a>. Replace the example rows with your roster. Required CSV columns: manager, player, position. Use nfl_team, starter, projected_points, season_ppg and actual_points when available. Imported point totals must already use your league scoring. Re-import to update; scores, injuries and FAAB are not automatically refreshed.' : "");
+      help.innerHTML = sleeper ? "Your username, not your email. Loads all your leagues." : (yahoo ? 'Manual snapshot, not Yahoo sign-in or live sync. <a href="/downloads/yahoo-roster-template.csv" download>Download CSV template</a> · <a href="/downloads/yahoo-roster-example.json" download>JSON example with scoring</a>. Replace the example rows with your roster. Required CSV columns: manager, player, position. Use nfl_team, starter, projected_points, season_ppg and actual_points when available. Imported point totals must already use your league scoring. Re-import to update; scores, injuries and FAAB are not automatically refreshed.' : "");
     }
   }
   window.FFOUsage?.mountConnectionChoices();
@@ -8616,7 +8633,7 @@ function renderMyLeaguesStandings() {
   const list = document.getElementById("myLeaguesList");
   const api = window.FFOGameday;
   if (!section || !list || !api) return;
-  if (api.readStore().sources.length === 0) { section.hidden = true; return; }
+  if (api.activeSources().length === 0) { section.hidden = true; return; }
   const data = api.data;
   if (!data) {
     api.ensureData();
@@ -8705,6 +8722,7 @@ function renderStandingsTab() {
 // Switch the app to a tracked league (from Gameday or the standings summary) without leaving the page.
 window.openTrackedLeague = async function openTrackedLeague({ provider, leagueId, season = state.season, username = "", teamId = "", tab = "tab-opt" } = {}) {
   if (!await requestConnectedBetaAccess()) return false;
+  if (FFOProviders.isPaused(provider)) return false;
   const matches = league => league.provider === provider && String(league.leagueId) === String(leagueId);
   let index = state.leagues.findIndex(matches);
   if (index < 0) {
@@ -11703,7 +11721,7 @@ function renderOnboardingCard(container) {
   if (container.querySelector("[data-open-connections]")) return;
   container.innerHTML = `<div class="onboard">
     <h3>Every league you play in, one front office.</h3>
-    <p>Connect Sleeper, ESPN or a Yahoo roster file for lineups, waivers, trades and Gameday in one place. Free, no sign-up.</p>
+    <p>Enter your Sleeper username for lineups, waivers, trades and Gameday in one place. Free, no sign-up.</p>
     <p class="onboard-trust">Read-only. No password. We cannot change your lineup or submit claims.</p>
     <button type="button" class="btn-builder-action" data-open-connections>Connect leagues</button>
     <p class="comparison-note">Connect your league to use lineup, waiver and trade tools, live multi-league scores and playoff simulations.</p>
@@ -11729,7 +11747,7 @@ function restoreConnectionInput(restoreProvider = false) {
   try {
     const saved = readConnectionFields();
     const provider = document.getElementById("providerSelect");
-    if (restoreProvider) provider.value = saved.provider;
+    if (restoreProvider) provider.value = FFOProviders.pick(saved.provider);
     document.getElementById("usernameInput").value = saved.accounts[provider.value] ??
       (provider.value === "espn" && state.activeLeague?.provider === "espn" ? state.activeLeague.leagueId : "");
     updateProviderControls();
@@ -12037,7 +12055,15 @@ document.addEventListener("ffo:usage-access", event => {
 });
 
 async function bootWorkspace() {
-  const params = new URLSearchParams(location.search);
+  let params = new URLSearchParams(location.search);
+  if (FFOProviders.isPaused(params.get("provider"))) {
+    // An old link to a paused provider: say so, then open the site as if the link had not named a league.
+    pausedProvider = params.get("provider");
+    const url = new URL(location.href);
+    ["provider", "league", "user"].forEach(key => url.searchParams.delete(key));
+    history.replaceState(null, "", url);
+    params = url.searchParams;
+  }
   if (["sleeper", "espn", "yahoo"].includes(params.get("provider"))) {
     document.getElementById("providerSelect").value = params.get("provider");
     restoreConnectionInput();
@@ -12061,6 +12087,12 @@ async function bootWorkspace() {
     banner.textContent = message; banner.hidden = false;
     prepareWelcomeShell();
     banner.textContent = message; banner.hidden = false;
+    return;
+  }
+  if (backup && !backup.snapshot.activeLeague.isDemo && FFOProviders.isPaused(backup.snapshot.provider)) {
+    // The saved copy stays in storage, so it opens again if this provider returns.
+    pausedProvider = backup.snapshot.provider;
+    prepareWelcomeShell();
     return;
   }
   if (backup && params.has("provider") && params.get("provider") !== backup.snapshot.provider) {
