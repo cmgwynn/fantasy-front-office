@@ -12,7 +12,8 @@ const TOOL_FAMILIES = [
   { label: "My Roster", tools: [["tab-roster", "This week", "My Roster"], ["tab-opt", "Lineup", "Lineup Optimizer"], ["tab-planner", "Schedule", "Schedule & Coverage"], ["tab-inbox", "GM Inbox", "GM Inbox"]] },
   { label: "Moves", tools: [["tab-waiver", "Waivers", "Waiver Planner"], ["tab-trade", "Trades", "Trade Analyzer"]] },
   { label: "Players", tools: [["tab-cards", "Player cards", "Player Cards"], ["tab-compare", "Start or sit", "Compare Players"], ["tab-weekly-matchups", "Best matchups", "Weekly Matchups"], ["tab-sos", "Schedule ahead", "Strength of Schedule"], ["tab-analytics", "Analytics", "Player Analytics"]] },
-  { label: "League", tools: [["tab-standings", "Standings", "Standings"], ["tab-matchup", "Matchup", "Matchup Simulator"], ["tab-bracket", "Playoffs", "Playoff Scenarios"], ["tab-power", "Power", "Power Rankings"], ["tab-grades", "Grades", "Team Grade"], ["tab-records", "History", "League History"]] }
+  { label: "League", tools: [["tab-standings", "Standings", "Standings"], ["tab-matchup", "Matchup", "Matchup Simulator"], ["tab-bracket", "Playoffs", "Playoff Scenarios"], ["tab-power", "Power", "Power Rankings"], ["tab-grades", "Grades", "Team Grade"], ["tab-records", "History", "League History"]] },
+  { label: "Season Wrapped", tools: [["tab-wrapped", "Your season", "Season Wrapped"], ["tab-report", "Draft report card", "Draft Report Card"]] }
 ];
 // A shared menu entry has its own name, so the open view is named from here.
 const getViewName = button => TOOL_FAMILIES.flatMap(family => family.tools).find(([id]) => id === button?.dataset?.tab)?.[2] || button?.textContent.trim() || "";
@@ -105,6 +106,7 @@ function activateTab(tabId, { navigate = false, focus = false } = {}) {
     ensureWeeklyMatchups().then(() => { if (targetPage.classList.contains("active")) renderDraftRoom(); });
   }
   if (tabId === "tab-wrapped") FFOWrapped.load();
+  if (tabId === "tab-report") FFODraftReport.load();
   if (tabId === "tab-power") ensurePowerTrajectory();
   if (tabId === "tab-bracket") ensurePlayoffForecast();
   if (tabId === "tab-intel") window.FFOGameday?.activate();
@@ -1163,7 +1165,7 @@ var CONTEXT_CONTROLS = {
   "tab-roster": "team week", "tab-opt": "team week", "tab-planner": "team", "tab-waiver": "team week", "tab-trade": "team week",
   "tab-standings": "", "tab-matchup": "team week", "tab-bracket": "",
   "tab-analytics": "week", "tab-weekly-matchups": "team week", "tab-cards": "team week", "tab-compare": "team week", "tab-sos": "team week",
-  "tab-draft": "", "tab-grades": "team week", "tab-power": "", "tab-records": "", "tab-wrapped": "team"
+  "tab-draft": "", "tab-grades": "team week", "tab-power": "", "tab-records": "", "tab-wrapped": "team", "tab-report": "team"
 };
 var INBOX_SCOPE_KEY = "fantasy-front-office:inbox-scope";
 
@@ -11152,6 +11154,7 @@ function renderAllViews(teamIdx) {
   renderLeagueRecords();
   if (document.getElementById("tab-records")?.classList.contains("active")) { loadLeagueRecords(); window.FFOHistory?.load(); }
   if (document.getElementById("tab-wrapped")?.classList.contains("active")) FFOWrapped.load();
+  if (document.getElementById("tab-report")?.classList.contains("active")) FFODraftReport.load();
   if (document.getElementById("careerHistoryPanel")?.open) loadCareerHistory();
   saveReloadWorkspace();
   renderSosTab(); renderPlayoffBracketTab(); renderStandingsTab(); renderDraftRoom();
@@ -11476,6 +11479,7 @@ function bindControlEvents() {
     if (document.getElementById("tab-grades")?.classList.contains("active")) renderTeamGrades();
     if (document.getElementById("tab-power")?.classList.contains("active")) drawPowerChart();
     if (document.getElementById("tab-wrapped")?.classList.contains("active")) FFOWrapped.render();
+    if (document.getElementById("tab-report")?.classList.contains("active")) FFODraftReport.render();
     if (document.getElementById("tab-planner")?.classList.contains("active")) renderRosterPlanner();
   });
   weekSelect?.addEventListener("change", async e => {
@@ -12084,7 +12088,7 @@ const TOOL_DEEP_LINKS = Object.freeze({
   inbox: "tab-inbox", gameday: "tab-intel", connect: "tab-connect", roster: "tab-roster", lineup: "tab-opt", schedule: "tab-planner",
   waivers: "tab-waiver", trade: "tab-trade", standings: "tab-standings", matchup: "tab-matchup", playoffs: "tab-bracket",
   players: "tab-analytics", compare: "tab-compare", cards: "tab-cards", backfields: "tab-cards", downfield: "tab-cards", sos: "tab-sos", draft: "tab-draft", grades: "tab-grades",
-  power: "tab-power", records: "tab-records", history: "tab-records", wrapped: "tab-wrapped"
+  power: "tab-power", records: "tab-records", history: "tab-records", wrapped: "tab-wrapped", draftreport: "tab-report"
 });
 
 function applyToolDeepLink() {

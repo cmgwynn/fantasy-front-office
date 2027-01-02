@@ -250,13 +250,14 @@
   const teamIcon = id => manager(id) ? renderTeamAvatarHTML(manager(id)) : '<span class="team-initials" aria-hidden="true">?</span>';
 
   // Player photo with their NFL team's logo in the corner. Defenses already use the logo as their photo.
-  function playerIcon(id) {
-    const player = state.players[id];
+  function playerFace(player) {
     const defense = ["DEF", "D/ST"].includes(player?.position);
     const photo = player ? avatarUrl(player) : "";
     const logo = player && !defense ? teamLogoUrl(player.team) : "";
-    return `<span class="wrapped-player${defense ? " is-defense" : ""}" aria-hidden="true"><span class="wrapped-photo"><span>${escapeHtml(initials(playerName(id)))}</span>${photo ? `<img src="${escapeHtml(photo)}" alt="" onerror="this.remove()">` : ""}</span>${logo ? `<img class="wrapped-logo" src="${escapeHtml(logo)}" alt="" onerror="this.remove()">` : ""}</span>`;
+    return `<span class="wrapped-player${defense ? " is-defense" : ""}" aria-hidden="true"><span class="wrapped-photo"><span>${escapeHtml(initials(player?.name || "Unknown player"))}</span>${photo ? `<img src="${escapeHtml(photo)}" alt="" onerror="this.remove()">` : ""}</span>${logo ? `<img class="wrapped-logo" src="${escapeHtml(logo)}" alt="" onerror="this.remove()">` : ""}</span>`;
   }
+
+  const playerIcon = id => playerFace(state.players[id]);
 
   function barRows(rows) {
     const top = Math.max(1, ...rows.map(row => row.value));
@@ -406,5 +407,5 @@
     };
   }
 
-  window.FFOWrapped = Object.freeze({ buildReport, championFromBracket, load, render, teamSpec, awardsSpec });
+  window.FFOWrapped = Object.freeze({ buildReport, championFromBracket, load, render, teamSpec, awardsSpec, ui: Object.freeze({ playerFace, teamIcon, teamName, initials }) });
 })();

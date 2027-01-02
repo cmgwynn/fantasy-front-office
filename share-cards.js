@@ -513,7 +513,7 @@
     };
   }
 
-  const BUILDERS = { recap: recapSpec, standings: standingsSpec, power: powerSpec, playoffs: playoffSpec, week: weekSpec, wrapped: () => FFOWrapped.teamSpec(), awards: () => FFOWrapped.awardsSpec(), history: () => FFOHistory.shareSpec() };
+  const BUILDERS = { recap: recapSpec, standings: standingsSpec, power: powerSpec, playoffs: playoffSpec, week: weekSpec, wrapped: () => FFOWrapped.teamSpec(), awards: () => FFOWrapped.awardsSpec(), history: () => FFOHistory.shareSpec(), draft: () => FFODraftReport.teamSpec(), draftLeague: () => FFODraftReport.leagueSpec() };
 
   async function shareFromApp(kind, trigger) {
     if (typeof state === "undefined" || !state.activeLeague || !state.managers?.length) return;
