@@ -1131,7 +1131,7 @@ function endConnectionSync() {
   if (!bootingWorkspace) openNavChoice();
 }
 
-function finishConnection() {
+function finishConnection(isNew) {
   connectionTransaction.committed = true;
   const linked = new URLSearchParams(location.search).get("tool");
   const returnTab = connectReturnTab;
@@ -1143,8 +1143,10 @@ function finishConnection() {
     refreshRosterGames();
   } else applyToolDeepLink();
   const welcome = document.getElementById("connectionWelcome");
+  // Every page load syncs again, so only a connection this browser had not saved before gets the note.
+  welcome.hidden = !isNew;
+  if (!isNew) return;
   const manager = state.managers[Number(document.getElementById("teamSelect").value) || 0];
-  welcome.hidden = false;
   welcome.querySelector("[data-connection-welcome]").textContent = `Connected ${state.activeLeague.name}. Your team: ${manager?.teamName || "not found"}. If that's wrong, open the league and change Team. Make lineup changes in your league app, not here.`;
 }
 
@@ -2978,9 +2980,9 @@ async function syncUserAccount({ leagueKey = "", season = state.season } = {}) {
     if (!state.leagues.length) throw new Error(`No ${season} leagues found for ${u}.`);
     await loadSyncedAccountLeague(leagueKey);
     if (!state.managers.length) throw new Error("The league returned no teams. Your previous workspace has been retained.");
-    window.FFOGameday?.rememberSource({ type: "sleeper", username: uObj.username || u, userId: String(state.userId) });
+    const isNew = window.FFOGameday?.rememberSource({ type: "sleeper", username: uObj.username || u, userId: String(state.userId) });
     window.FFOUsage?.track("connect_success", { provider: "sleeper" });
-    finishConnection();
+    finishConnection(isNew);
     return true;
   } catch (error) { window.FFOUsage?.track("connect_failure", { provider: "sleeper" }); markDataSource("account", error); setStatus(`Could not connect to this provider: ${error.message}`); return false; }
   finally { endConnectionSync(); }
@@ -3148,7 +3150,7 @@ async function importYahooRosterFile(file, { demo = false } = {}) {
     populateHistorySeasonOptions();
     await loadHistoricalSeason();
     await reloadWorkspaceWrite;
-    if (!demo) window.FFOGameday?.rememberSource({ type: "yahoo", leagueId: league.leagueId, name: league.name, season: league.season, payload });
+    const isNew = !demo && window.FFOGameday?.rememberSource({ type: "yahoo", leagueId: league.leagueId, name: league.name, season: league.season, payload });
     setStatus(demo ? "Demo league loaded. All sample players and results are fictional." : `Imported ${league.name} from Yahoo file • ${state.managers.length} teams`);
     if (demo) {
       connectionTransaction.committed = true;
@@ -3156,7 +3158,7 @@ async function importYahooRosterFile(file, { demo = false } = {}) {
     }
     else {
       window.FFOUsage?.track("connect_success", { provider: "yahoo" });
-      finishConnection();
+      finishConnection(isNew);
     }
   } catch (error) {
     if (!demo) window.FFOUsage?.track("connect_failure", { provider: "yahoo" });
@@ -3272,9 +3274,9 @@ async function syncEspnAccount({ leagueKey = "", season = state.season } = {}) {
     markDataSource("account");
     await loadSyncedAccountLeague(leagueKey);
     if (!state.managers.length) throw new Error("The league returned no teams. Your previous workspace has been retained.");
-    leagues.forEach(league => window.FFOGameday?.rememberSource({ type: "espn", leagueId: league.leagueId, season: league.season, name: league.name }));
+    const isNew = leagues.map(league => window.FFOGameday?.rememberSource({ type: "espn", leagueId: league.leagueId, season: league.season, name: league.name })).some(Boolean);
     window.FFOUsage?.track("connect_success", { provider: "espn" });
-    finishConnection();
+    finishConnection(isNew);
     return true;
   } catch (error) {
     window.FFOUsage?.track("connect_failure", { provider: "espn" });
