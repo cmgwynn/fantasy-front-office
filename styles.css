@@ -2117,6 +2117,79 @@ details.portfolio-claim-panel[open] > summary h3::after { content:"▾"; }
   .wrapped-award-value { font-size:17px; }
 }
 
+/* Draft report card */
+#draftReportStatus:empty, #tab-report .share-card-btn[hidden] { display:none; }
+#draftReport { display:grid; grid-template-columns:minmax(0,1fr); gap:24px; min-width:0; }
+#draftReport h3 { margin-bottom:12px; font-size:20px; overflow-wrap:anywhere; }
+#draftReport small { font-size:12px; line-height:1.4; color:var(--text-muted); }
+#draftReport .team-initials { width:34px; height:34px; flex:0 0 34px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:var(--bg-base); color:var(--accent); font-size:11px; font-weight:800; }
+#draftReport .team-initials img { width:100%; height:100%; object-fit:cover; }
+.dr-grade { flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:10px; background:var(--bg-base); color:var(--text-main); font-size:20px; font-weight:800; }
+.dr-grade.is-a { background:var(--good); color:#0B1F16; }
+.dr-grade.is-b { background:var(--accent-bg); color:var(--accent); }
+.dr-grade.is-d { background:var(--warn-bg); color:var(--warn); }
+.dr-grade.is-f { background:var(--bad); color:#2A0B08; }
+.dr-grade.is-big { width:150px; height:150px; border-radius:24px; font-size:84px; letter-spacing:-0.04em; }
+.dr-grade.is-big.is-c { border:1px solid var(--border); }
+.dr-hero { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:28px; padding:28px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); }
+.dr-hero-text { display:grid; gap:10px; min-width:0; }
+#draftReport .dr-hero h3 { margin:0; font-size:clamp(26px,3.4vw,40px); line-height:1.1; letter-spacing:-0.02em; text-wrap:balance; }
+.dr-hero-text p { font-size:16px; color:var(--text-muted); }
+.dr-hero-picks { display:flex; gap:12px; }
+.dr-hero-picks > div { width:176px; padding:14px 10px; border-radius:10px; background:var(--bg-panel); text-align:center; }
+.dr-hero-picks dt { font-size:12px; font-weight:600; color:var(--text-muted); }
+.dr-hero-picks dd { display:grid; gap:2px; justify-items:center; margin-top:10px; }
+.dr-hero-picks .wrapped-player { width:72px; height:72px; margin-bottom:6px; }
+.dr-hero-picks strong { font-size:16px; line-height:1.2; }
+.dr-picks, .dr-teams { display:grid; gap:8px; list-style:none; }
+.dr-picks { grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr)); }
+.dr-picks.is-single { grid-template-columns:minmax(0,1fr); }
+.dr-picks li, .dr-teams button { display:flex; align-items:center; gap:14px; width:100%; min-height:68px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg-card); color:var(--text-main); text-align:left; }
+.dr-picks .wrapped-player { width:44px; height:44px; }
+.dr-pick, .dr-teams button > span:not([class]) { flex:1; min-width:0; display:grid; gap:1px; }
+.dr-pick strong, .dr-teams strong { font-size:15px; line-height:1.3; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dr-pick small, .dr-teams small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dr-teams button { font:inherit; cursor:pointer; }
+.dr-teams button:hover { border-color:var(--accent); }
+.dr-teams .is-mine { border-color:var(--accent); background:var(--accent-bg); }
+.dr-teams b { width:20px; text-align:right; color:var(--text-muted); font-variant-numeric:tabular-nums; }
+.dr-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); align-items:start; gap:24px 20px; }
+.dr-columns > section { min-width:0; }
+.dr-board { overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
+.dr-board table { width:100%; border-collapse:separate; border-spacing:3px; table-layout:fixed; min-width:900px; }
+.dr-board th { padding:8px 4px; font-size:11px; font-weight:600; color:var(--text-muted); vertical-align:top; background:none; text-transform:none; letter-spacing:0; white-space:normal; }
+.dr-board th .team-initials { margin:0 auto 6px; }
+.dr-board th span:not(.team-initials) { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; text-align:center; overflow-wrap:anywhere; }
+.dr-board th.is-mine { color:var(--accent); }
+.dr-board td { position:relative; padding:6px 24px 6px 8px; border:0; border-radius:6px; background:var(--bg-panel); text-align:left; white-space:nowrap; }
+.dr-board td:empty { background:none; }
+.dr-board td strong, .dr-board td small { display:block; overflow:hidden; text-overflow:ellipsis; }
+.dr-board td strong { font-size:12px; color:var(--text-main); }
+#draftReport .dr-board td small { font-size:11px; }
+.dr-board td b { position:absolute; top:5px; right:7px; font-size:13px; color:var(--text-muted); }
+.dr-board td.is-a { background:rgba(67,207,142,0.3); } .dr-board td.is-a b { color:var(--good); }
+.dr-board td.is-b { background:rgba(70,208,174,0.13); } .dr-board td.is-b b { color:var(--accent); }
+.dr-board td.is-d { background:rgba(233,185,95,0.16); } .dr-board td.is-d b { color:var(--warn); }
+.dr-board td.is-f { background:rgba(238,121,111,0.32); } .dr-board td.is-f b { color:#FFB3AB; }
+@media (max-width:1100px) { .dr-hero { grid-template-columns:auto minmax(0,1fr); } .dr-hero-picks { grid-column:1 / -1; } .dr-hero-picks > div { flex:1; width:auto; min-width:0; } }
+@media (max-width:620px) {
+  #draftReport { gap:20px; }
+  .dr-hero { padding:14px; gap:14px; }
+  .dr-hero-text { gap:6px; }
+  .dr-grade.is-big { width:92px; height:92px; border-radius:18px; font-size:52px; }
+  #draftReport .dr-hero h3 { font-size:21px; }
+  #draftReport .dr-hero .wrapped-hero-team .team-initials { width:28px; height:28px; flex-basis:28px; }
+  .dr-hero-text p, .dr-hero .wrapped-hero-team { font-size:13px; }
+  .dr-hero-picks .wrapped-player { width:56px; height:56px; }
+  .dr-picks, .dr-teams { gap:6px; }
+  .dr-picks.is-single li:nth-child(n+4) { display:none; }
+  .dr-picks li, .dr-teams button { min-height:60px; padding:6px 10px; gap:12px; }
+  .dr-grade:not(.is-big) { width:38px; height:38px; font-size:17px; }
+  #draftReport > .phone-fold { border:1px solid var(--border); border-radius:8px; background:var(--bg-card); }
+  #draftReport > .phone-fold h3 { display:none; }
+  #draftReport > .phone-fold .dr-board { border-width:1px 0 0; border-radius:0; }
+}
+
 /* Backfield cards. Slot colors are checked for color-blind separation on --bg-card. */
 .backfield-game > h3 { font-size:18px; }
 .backfield-game > p { margin:4px 0 12px; color:var(--text-muted); font-size:13px; line-height:1.5; }

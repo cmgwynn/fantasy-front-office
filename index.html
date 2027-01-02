@@ -23,7 +23,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fantasyfo.com/icons/og-image.jpg" />
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Fantasy Front Office","url":"https://fantasyfo.com/","applicationCategory":"SportsApplication","operatingSystem":"Any","description":"Free fantasy football tools for Sleeper, ESPN and Yahoo leagues: Gameday across leagues, lineup optimizer, waiver planner, trade analyzer and playoff odds.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
-  <link rel="stylesheet" href="styles.css?v=20270102-phone-pages-1" />
+  <link rel="stylesheet" href="styles.css?v=20270102-draft-report-1" />
   <script>
     // Returning visitors see a loading screen instead of a flash of the connect page. The timer covers a script that never loads.
     try {
@@ -104,6 +104,7 @@
       <button class="nav-btn" hidden data-tab="tab-grades">Team Grade</button>
       <button class="nav-btn" hidden data-tab="tab-records">League History</button>
       <button class="nav-btn nav-direct" data-tab="tab-wrapped"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4Z M3 6h18v4H3Z M12 6v14 M12 6c-5 0-5-4-2.500-4S12 6 12 6s0-4 2.500-4S17 6 12 6"/></svg><span>Season Wrapped</span></button>
+      <button class="nav-btn" hidden data-tab="tab-report">Draft Report Card</button>
       <button class="nav-btn nav-direct" data-tab="tab-draft"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L21 7l-4-4L4 16Z M14 6l4 4"/></svg><span>Draft Room</span></button>
       <button class="nav-btn active nav-direct" data-tab="tab-connect" aria-current="page"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg><span>Connect leagues</span></button>
     </div>
@@ -268,6 +269,18 @@
       </div>
       <p id="wrappedStatus" class="comparison-note" role="status">Connect a league to see your season.</p>
       <div id="wrappedResults"></div>
+    </div>
+
+    <div id="tab-report" class="tab-page">
+      <div class="wrapped-head">
+        <div class="tool-intro"><h2>Draft Report Card</h2><p>Every pick in your league, graded by how the season turned out.</p></div>
+        <div class="wrapped-share">
+          <button type="button" class="share-card-btn" data-share-card="draft" hidden>Share my draft</button>
+          <button type="button" class="share-card-btn" data-share-card="draftLeague" hidden>Share league grades</button>
+        </div>
+      </div>
+      <p id="draftReportStatus" class="comparison-note" role="status">Connect a league to grade its draft.</p>
+      <div id="draftReport"></div>
     </div>
 
     <!-- TAB 2: POWER RANKINGS -->
@@ -1199,6 +1212,7 @@
       </details>
     </div>
     <div data-note-for="tab-wrapped" id="wrappedNotes"></div>
+    <div data-note-for="tab-report" id="draftReportNotes"></div>
     <div data-note-for="tab-planner" id="plannerNotes"></div>
     <div data-note-for="tab-bracket" id="playoffNotes"></div>
     <div data-note-for="tab-planner" id="scheduleNotes"></div>
@@ -1235,33 +1249,34 @@
 
 <div id="loadStrip" class="load-strip" role="status" hidden><span class="load-spinner is-small" aria-hidden="true"></span><span data-strip-text></span></div>
 <p id="appInstallStatus" class="app-install-status" role="status"></p>
-<script src="pwa.js?v=20270102-phone-pages-1"></script>
-<script src="monetization-config.js?v=20270102-phone-pages-1"></script>
-<script src="data-fetch.js?v=20270102-phone-pages-1"></script>
-<script src="scoring.js?v=20270102-phone-pages-1"></script>
-<script src="demo-league.js?v=20270102-phone-pages-1"></script>
-<script src="league-records.js?v=20270102-phone-pages-1"></script>
-<script src="weekly-recap.js?v=20270102-phone-pages-1"></script>
-<script src="season-wrapped.js?v=20270102-phone-pages-1"></script>
-<script src="league-history.js?v=20270102-phone-pages-1"></script>
-<script src="workspace-backup.js?v=20270102-phone-pages-1"></script>
-<script src="playoff-simulator.js?v=20270102-phone-pages-1"></script>
-<script src="weekly-matchups.js?v=20270102-phone-pages-1"></script>
-<script src="backfield-cards.js?v=20270102-phone-pages-1"></script>
-<script src="downfield-cards.js?v=20270102-phone-pages-1"></script>
-<script src="player-ranks.js?v=20270102-phone-pages-1"></script>
-<script src="analytics-chart.js?v=20270102-phone-pages-1"></script>
-<script src="share-cards.js?v=20270102-phone-pages-1"></script>
-<script src="feedback.js?v=20270102-phone-pages-1"></script>
-<script src="playoff-results.js?v=20270102-phone-pages-1"></script>
-<script src="playoff-push.js?v=20270102-phone-pages-1"></script>
-<script src="lineup-calls.js?v=20270102-phone-pages-1"></script>
-<script src="pickup-planner.js?v=20270102-phone-pages-1"></script>
-<script src="waiver-day.js?v=20270102-phone-pages-1"></script>
-<script src="league-schedule.js?v=20270102-phone-pages-1"></script>
-<script src="usage-metrics.js?v=20270102-phone-pages-1"></script>
-<script src="app.js?v=20270102-phone-pages-1"></script>
-<script src="release-updates.js?v=20270102-phone-pages-1"></script>
-<script src="gameday.js?v=20270102-phone-pages-1"></script>
+<script src="pwa.js?v=20270102-draft-report-1"></script>
+<script src="monetization-config.js?v=20270102-draft-report-1"></script>
+<script src="data-fetch.js?v=20270102-draft-report-1"></script>
+<script src="scoring.js?v=20270102-draft-report-1"></script>
+<script src="demo-league.js?v=20270102-draft-report-1"></script>
+<script src="league-records.js?v=20270102-draft-report-1"></script>
+<script src="weekly-recap.js?v=20270102-draft-report-1"></script>
+<script src="season-wrapped.js?v=20270102-draft-report-1"></script>
+<script src="draft-report.js?v=20270102-draft-report-1"></script>
+<script src="league-history.js?v=20270102-draft-report-1"></script>
+<script src="workspace-backup.js?v=20270102-draft-report-1"></script>
+<script src="playoff-simulator.js?v=20270102-draft-report-1"></script>
+<script src="weekly-matchups.js?v=20270102-draft-report-1"></script>
+<script src="backfield-cards.js?v=20270102-draft-report-1"></script>
+<script src="downfield-cards.js?v=20270102-draft-report-1"></script>
+<script src="player-ranks.js?v=20270102-draft-report-1"></script>
+<script src="analytics-chart.js?v=20270102-draft-report-1"></script>
+<script src="share-cards.js?v=20270102-draft-report-1"></script>
+<script src="feedback.js?v=20270102-draft-report-1"></script>
+<script src="playoff-results.js?v=20270102-draft-report-1"></script>
+<script src="playoff-push.js?v=20270102-draft-report-1"></script>
+<script src="lineup-calls.js?v=20270102-draft-report-1"></script>
+<script src="pickup-planner.js?v=20270102-draft-report-1"></script>
+<script src="waiver-day.js?v=20270102-draft-report-1"></script>
+<script src="league-schedule.js?v=20270102-draft-report-1"></script>
+<script src="usage-metrics.js?v=20270102-draft-report-1"></script>
+<script src="app.js?v=20270102-draft-report-1"></script>
+<script src="release-updates.js?v=20270102-draft-report-1"></script>
+<script src="gameday.js?v=20270102-draft-report-1"></script>
 </body>
 </html>

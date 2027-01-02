@@ -26,6 +26,16 @@ a league to use roster-based features.
 
 ## Current release
 
+### Draft report card
+
+`draft-report.js` grades every pick in the league's largest finished draft of the
+season (`?tool=draftreport`, second view of Season Wrapped). A pick is worth its
+player's season points above the best player left at that position once every team
+has filled its lineup, and is graded against the average return for that spot in
+the same draft. Auctions use price order; keepers are not graded. Sleeper stats
+are scored with the league's rules; ESPN supplies its own league-scored totals.
+ESPN is covered by made-up data only, not a real league. Yahoo files have no draft.
+
 ### Season Wrapped
 
 `season-wrapped.js` builds one team's season story and the league awards from the
