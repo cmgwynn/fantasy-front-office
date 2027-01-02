@@ -33,6 +33,10 @@
     return emptyStore();
   }
 
+  // Saved leagues from a provider that is switched off stay in storage but are not loaded.
+  const isPaused = type => Boolean(window.FFOProviders?.isPaused(type));
+  const activeSources = () => readStore().sources.filter(source => !isPaused(source.type));
+
   function writeStore(store) {
     if (!persist) { memoryStore = store; return true; }
     try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); memoryStore = null; return true; }
@@ -56,10 +60,11 @@
     return `${source.type}:${source.leagueId}`;
   }
 
+  // Returns true when this connection was not already saved.
   function rememberSource(source) {
-    if (!source || !["sleeper", "espn", "yahoo"].includes(source.type)) return;
-    if (source.type === "sleeper" && !source.userId) return;
-    if (source.type !== "sleeper" && !source.leagueId) return;
+    if (!source || !["sleeper", "espn", "yahoo"].includes(source.type)) return false;
+    if (source.type === "sleeper" && !source.userId) return false;
+    if (source.type !== "sleeper" && !source.leagueId) return false;
     const store = readStore();
     const key = sourceKey(source);
     const clean = { ...source, savedAt: Date.now() };
@@ -73,6 +78,7 @@
     }
     gd.loadedAt = 0;
     renderSavedManager();
+    return index < 0;
   }
 
   function removeSource(key) {
@@ -468,7 +474,7 @@
     if (!Array.isArray(board?.events)) throw new Error("NFL scoreboard returned an invalid response. Refresh Gameday to retry.");
     const scoreboard = normalizeScoreboard(board);
     const ctx = { season, week, projections, projectionError, hidden: new Set(store.hidden) };
-    const groups = await Promise.all(store.sources.map(source => {
+    const groups = await Promise.all(store.sources.filter(source => !isPaused(source.type)).map(source => {
       const run = source.type === "sleeper" ? loadSleeperSource(source, ctx) : source.type === "espn" ? loadEspnSource(source, ctx) : Promise.resolve(loadYahooSource(source, ctx));
       return run.catch(error => [{ key: sourceKey(source), provider: source.type, name: source.username || source.name || "League", sourceKey: sourceKey(source), error: error.message }]);
     }));
@@ -700,7 +706,7 @@
       ${me.projected === null || opp?.projected === null ? `<p class="gd-none">Scoring inputs incomplete${opp ? ": win probability requires projected totals for both teams" : ""}. Actual scores and players remaining are still shown.</p>` : ""}
       <details class="phone-fold gd-lineups" data-phone-fold="lineups-${esc(league.key)}" data-gd-key="lineups"${foldOpen(`lineups-${league.key}`)}><summary>${opp ? "Both lineups" : "Your lineup"}</summary>
       ${opp ? renderDuel(league) : `<ul class="gd-players">${me.players.map(renderPlayerRow).join("")}</ul>`}
-      <footer class="gd-card-foot"><button type="button" class="gd-details" data-gameday-lineup="${esc(league.key)}" data-lineup-side="me" aria-haspopup="dialog">Matchup details</button>${pct === null ? "" : `<small title="Fantasy Front Office's own live model (projections plus remaining game time). It can differ a few points from Sleeper's or ESPN's in-app odds.">Win odds: FFO model${estimated ? " · baseline estimate" : ""}</small>`}</footer></details>
+      <footer class="gd-card-foot"><button type="button" class="gd-details" data-gameday-lineup="${esc(league.key)}" data-lineup-side="me" aria-haspopup="dialog">Matchup details</button>${pct === null ? "" : `<small title="Fantasy Front Office's own live model (projections plus remaining game time). It can differ a few points from Sleeper's in-app odds.">Win odds: FFO model${estimated ? " · baseline estimate" : ""}</small>`}</footer></details>
     </article>`;
   }
 
@@ -712,8 +718,8 @@
 
   function renderGamedayHtml(data) {
     const visible = data.leagues.filter(league => !league.hidden);
-    if (!readStore().sources.length) {
-      return `<div class="gd-empty"><strong>No saved leagues yet</strong><p>Connect a Sleeper account, ESPN league or Yahoo file in Connect leagues. Every league you connect shows up here together, saved on this device.</p><button type="button" class="btn-builder-action" data-open-connections>Connect leagues</button></div>`;
+    if (!activeSources().length) {
+      return `<div class="gd-empty"><strong>No saved leagues yet</strong><p>Add your Sleeper username in Connect leagues. Every league you connect shows up here together, saved on this device.</p><button type="button" class="btn-builder-action" data-open-connections>Connect leagues</button></div>`;
     }
     const alerts = buildAlerts(visible);
     const rooting = buildRooting(visible);
@@ -781,9 +787,9 @@
     const saved = readViewCache();
     const root = document.getElementById("gamedayRoot");
     if (!saved || !root) return;
-    const fresh = saved.data && Date.now() - Number(saved.data.checkedAt) < 6 * 3600000 && readStore().sources.length;
-    if (fresh) gd.data = saved.data;
-    else if (saved.height && readStore().sources.length) root.style.minHeight = `${Math.min(4000, saved.height)}px`;
+    const fresh = saved.data && Date.now() - Number(saved.data.checkedAt) < 6 * 3600000 && activeSources().length;
+    if (fresh) gd.data = { ...saved.data, leagues: saved.data.leagues.filter(league => !isPaused(league.provider)) };
+    else if (saved.height && activeSources().length) root.style.minHeight = `${Math.min(4000, saved.height)}px`;
   }
 
   function renderSkeleton() {
@@ -799,7 +805,7 @@
         morph(root, `<p class="gd-error" role="alert">${esc(gd.error)} Use Refresh to retry.</p>`);
         if (meta) meta.textContent = "Gameday data unavailable";
       } else if (!root.childNodes.length || !gd.loading) {
-        morph(root, readStore().sources.length ? renderSkeleton() : renderGamedayHtml({ leagues: [], scoreboard: { games: [] } }));
+        morph(root, activeSources().length ? renderSkeleton() : renderGamedayHtml({ leagues: [], scoreboard: { games: [] } }));
       }
       return;
     }
@@ -818,7 +824,7 @@
     const count = document.getElementById("gamedaySavedCount");
     if (!host) return;
     const store = readStore();
-    if (count) count.textContent = String(store.sources.length);
+    if (count) count.textContent = String(activeSources().length);
     const leaguesBySource = new Map();
     (gd.data?.leagues || []).forEach(league => {
       if (!leaguesBySource.has(league.sourceKey)) leaguesBySource.set(league.sourceKey, []);
@@ -828,6 +834,7 @@
     host.innerHTML = `${store.sources.length ? store.sources.map(source => {
       const key = sourceKey(source);
       const leagues = leaguesBySource.get(key) || [];
+      if (isPaused(source.type)) return `<li><div class="gd-saved-row"><strong>${esc(label(source))}</strong><button type="button" class="gd-link-btn" data-gameday-remove="${esc(key)}">Remove connection</button></div><small>Paused. Only Sleeper leagues load for now.</small></li>`;
       return `<li><div class="gd-saved-row"><strong>${esc(label(source))}</strong><button type="button" class="gd-link-btn" data-connection-sync="${esc(key)}">${source.type === "yahoo" ? "Open saved import" : "Sync connection"}</button><button type="button" class="gd-link-btn" data-gameday-remove="${esc(key)}">Remove connection</button></div>
         <small>Last connected: ${source.savedAt ? esc(new Date(source.savedAt).toLocaleString()) : "unknown"} · ${source.type === "yahoo" ? "File snapshot; re-import to update" : "Read-only connection"}</small>
         ${leagues.length ? `<div class="gd-saved-leagues">${leagues.map(league => `<div class="connection-source-league"><label><input type="checkbox" data-gameday-show="${esc(league.key)}"${league.hidden ? "" : " checked"}> ${esc(league.name)}</label>
@@ -1111,7 +1118,7 @@
 
   setInterval(() => {
     renewPush();
-    if (!alertsEnabled() || gd.loading || !readStore().sources.length) return;
+    if (!alertsEnabled() || gd.loading || !activeSources().length) return;
     if (Date.now() - gd.loadedAt >= ALERT_POLL_MS) refresh();
   }, 60000);
 
@@ -1125,7 +1132,7 @@
     STORE_KEY, readStore, rememberSource, removeSource, setLeagueHidden, sourceKey, renderSavedManager,
     normalizeScoreboard, remainingFraction, finishPlayer, sideTotals, winProbability, finalizeLeague,
     buildAlerts, buildRooting, alertsEnabled, renderAlerts, renderLeagueCard, renderGamedayHtml, morph, activate, refresh, renderGameday, scoreSleeperProjection, lineupProgress, pairLineupPlayers,
-    loadYahooSource, notifyLineupAlerts, computeStanding, standingGapLabel, ordinal, ensureData, manageLeague, get data() { return gd.data; }, set data(value) { gd.data = value; gd.loadedAt = Date.now(); },
+    activeSources, loadYahooSource, notifyLineupAlerts, computeStanding, standingGapLabel, ordinal, ensureData, manageLeague, get data() { return gd.data; }, set data(value) { gd.data = value; gd.loadedAt = Date.now(); },
     get freshness() { return { checkedAt: gd.loadedAt, error: gd.error, restored: gd.restored, loading: Boolean(gd.loading) }; }
   });
 })();

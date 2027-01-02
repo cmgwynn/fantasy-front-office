@@ -20,9 +20,11 @@
   <h1>Optimizer Regression Checks</h1>
   <p id="summary" role="status">Loading the app runtime...</p>
   <ol id="results"></ol>
-  <iframe id="appFrame" src="../index.html?v=20270102-live-draft-1&amp;resume=0" title="Optimizer test runtime"></iframe>
+  <iframe id="appFrame" src="../index.html?v=20270102-live-draft-2&amp;resume=0" title="Optimizer test runtime"></iframe>
   <script>
     async function runOptimizerFixtures() {
+      // The site offers Sleeper only; the kept ESPN and Yahoo code is still checked here.
+      FFOProviders.enabled = ["sleeper", "espn", "yahoo"];
       const results = [];
       const savedLeague = state.activeLeague;
       const savedLeagues = state.leagues;
@@ -61,7 +63,13 @@
       const savedFaabState = { budget: faabState.budget, weeksRemaining: faabState.weeksRemaining, strategy: faabState.strategy, claims: [...faabState.claims], loadedKey: faabState.loadedKey };
       const savedFetch = window.fetch;
       const savedEnsureWeeklyMatchups = ensureWeeklyMatchups;
-      ensureWeeklyMatchups = async () => { renderWeeklyMatchups(); renderStartSitAdvice(); };
+      let stubbedMatchupsBusy = false;
+      // Start or sit asks for matchups again while it draws, so the stub must not answer itself.
+      ensureWeeklyMatchups = async () => {
+        if (stubbedMatchupsBusy) return;
+        stubbedMatchupsBusy = true;
+        try { renderWeeklyMatchups(); renderStartSitAdvice(); } finally { stubbedMatchupsBusy = false; }
+      };
       const providerSelect = document.getElementById("providerSelect");
       const savedProvider = providerSelect.value;
       const savedStateProvider = state.provider;
